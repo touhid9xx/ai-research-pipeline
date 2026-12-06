@@ -38,6 +38,25 @@ export const submitResearchResponseSchema = z.object({
 });
 export type SubmitResearchResponse = z.infer<typeof submitResearchResponseSchema>;
 
+/** One SSE agent-event frame (mirrors backend AgentEvent.to_dict()). */
+export const agentEventSchema = z.object({
+  id: z.string(),
+  task_id: z.string(),
+  agent_role: z.enum(["search", "extract", "validate", "synthesize"]),
+  event_type: z.enum([
+    "started",
+    "progress",
+    "tool_call",
+    "step_completed",
+    "completed",
+    "failed",
+  ]),
+  payload: z.record(z.string(), z.unknown()),
+  emitted_at: z.string(),
+});
+export type AgentEventPayload = z.infer<typeof agentEventSchema>;
+export const AGENT_EVENT_TYPES = agentEventSchema.shape.event_type.options;
+
 /** Backend uniform error envelope: { error: { code, message, request_id } }. */
 export const apiErrorEnvelopeSchema = z.object({
   error: z.object({

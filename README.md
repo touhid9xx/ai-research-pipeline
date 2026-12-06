@@ -82,7 +82,14 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
   `run_agent` across all four roles (fresh container per task, autoretry
   for broker/stream errors only). Manual live check: long topic →
   202 → polling `pending→running→completed`; Kafka SSE replay verified.
-- ⏳ FRONTEND-F5 … BACKEND-B6 — see the stage plan in the build prompt.
+- ✅ **FRONTEND-F5** — status polling (2s `refetchInterval` until
+  terminal), live SSE agent-event log (EventSource + Zod frames, dedupe,
+  reconnect), “Agent running…” shimmer, completion/failure verdict
+  banners with retry.
+- ✅ **BACKEND-B6** — full Compose stack (api + worker + redis + kafka +
+  prometheus + grafana) via `backend/Dockerfile`; OpenAPI tags/responses
+  polished; `/health` hidden alias of `/healthz`. Frontend still host-run.
+- ⏳ FRONTEND-F6 — final polish — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
@@ -107,6 +114,14 @@ python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 # Worker (separate PowerShell tab; Windows requires the solo pool)
 .\.venv\Scripts\Activate.ps1
 celery -A backend.composition.worker:celery_app worker --loglevel=info --pool=solo -Q rp.research
+
+# --- Full stack in Docker (BACKEND-B6; replaces the API/worker tabs) ---
+docker compose up -d --build
+docker compose ps   # api should turn healthy; worker logs show ready
+$payload = @{ topic = "docker compose end-to-end verification topic" }
+$created = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/research -Method Post -Body ($payload | ConvertTo-Json) -ContentType "application/json"
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/research/$($created.task_id)"
+curl.exe --max-time 20 "http://127.0.0.1:8000/api/v1/research/$($created.task_id)/events"
 
 # checks (another tab)
 Invoke-RestMethod http://127.0.0.1:8000/healthz

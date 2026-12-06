@@ -88,7 +88,16 @@ async def _sse_generator(use_case: StreamEventsUseCase, task_id: str) -> AsyncIt
             await pump_task
 
 
-@router.post("", response_model=SubmitResearchResponse, status_code=202)
+@router.post(
+    "",
+    response_model=SubmitResearchResponse,
+    status_code=202,
+    responses={
+        202: {"description": "Accepted — task queued (idempotent by topic hash)."},
+        422: {"description": "Validation failed (uniform error envelope)."},
+        500: {"description": "Internal error (uniform error envelope)."},
+    },
+)
 async def submit_research(
     payload: SubmitResearchRequest,
     use_case: Annotated[SubmitResearchUseCase, Depends(get_submit_research_use_case)],
@@ -98,7 +107,11 @@ async def submit_research(
     return SubmitResearchResponse(task_id=task.id)  # type: ignore[arg-type]
 
 
-@router.get("/{task_id}", response_model=ResearchTaskResponse)
+@router.get(
+    "/{task_id}",
+    response_model=ResearchTaskResponse,
+    responses={404: {"description": "Task not found (uniform error envelope)."}},
+)
 async def get_research_task(
     task_id: str,
     task_store: Annotated[TaskStorePort, Depends(get_task_store)],
@@ -110,7 +123,13 @@ async def get_research_task(
     return ResearchTaskResponse(**task.to_dict())  # type: ignore[arg-type]
 
 
-@router.get("/{task_id}/events")
+@router.get(
+    "/{task_id}/events",
+    responses={
+        200: {"description": "Server-Sent Events stream of agent lifecycle events."},
+        404: {"description": "Task not found (uniform error envelope)."},
+    },
+)
 async def stream_research_events(
     task_id: str,
     task_store: Annotated[TaskStorePort, Depends(get_task_store)],

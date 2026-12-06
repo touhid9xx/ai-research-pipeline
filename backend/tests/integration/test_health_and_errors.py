@@ -75,6 +75,10 @@ async def test_healthz_returns_ok(async_client: AsyncClient) -> None:
     response = await async_client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+    # Hidden /health alias for generic probes (not in OpenAPI schema).
+    alias = await async_client.get("/health")
+    assert alias.status_code == 200
+    assert alias.json() == {"status": "ok"}
 
 
 async def test_request_id_is_echoed_and_generated(async_client: AsyncClient) -> None:

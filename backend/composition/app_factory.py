@@ -41,6 +41,19 @@ def create_app(
         version="0.1.0",
         description="Multi-agent autonomous research platform",
         lifespan=lifespan,
+        openapi_tags=[
+            {
+                "name": "health",
+                "description": "Liveness (/healthz) and readiness (/readyz) probes.",
+            },
+            {
+                "name": "research",
+                "description": (
+                    "Submit research tasks (202), poll status, and stream "
+                    "agent lifecycle events over SSE."
+                ),
+            },
+        ],
     )
     app.state.settings = resolved
     app.state.container_override = container

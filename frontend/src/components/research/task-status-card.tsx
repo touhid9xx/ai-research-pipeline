@@ -1,11 +1,17 @@
 "use client";
 
-import { ListOrdered, Loader2, ShieldCheck } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ResearchStatusResponse } from "@/lib/api/schemas";
-import { cn } from "@/lib/utils";
+
+const STATUS_TITLE: Record<ResearchStatusResponse["status"], string> = {
+  pending: "Task queued",
+  running: "Research running",
+  completed: "Research complete",
+  failed: "Research failed",
+};
 
 const STATUS_BADGE_VARIANT: Record<
   ResearchStatusResponse["status"],
@@ -18,10 +24,9 @@ const STATUS_BADGE_VARIANT: Record<
 };
 
 /**
- * Task status card (F4): submitting spinner while the mutation is in
- * flight, then the queued task's id/status/model from the Zod-parsed
- * GET /research/{task_id} response. F5 adds refetch polling until
- * terminal — this card's props stay the same.
+ * Task status card: submitting spinner while the mutation is in flight,
+ * then the task's id/status/model from the Zod-parsed status response
+ * (polled by the panel until terminal in F5).
  */
 export function TaskStatusCard({
   task,
@@ -54,7 +59,7 @@ export function TaskStatusCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <ShieldCheck className="size-4 text-success" aria-hidden="true" />
-          Task queued
+          {STATUS_TITLE[task.status]}
         </p>
         <Badge variant={STATUS_BADGE_VARIANT[task.status]} className="gap-1.5">
           <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
@@ -71,58 +76,6 @@ export function TaskStatusCard({
         <dt className="text-muted-foreground">Created</dt>
         <dd>{new Date(task.created_at).toLocaleString()}</dd>
       </dl>
-    </div>
-  );
-}
-
-const PLACEHOLDER_ROWS = ["w-3/4", "w-1/2", "w-2/3"] as const;
-
-/**
- * Agent event log placeholder (F3): the live SSE stream lands in F5 on
- * GET /research/{task_id}/events. Until then this shows the layout with
- * muted placeholder rows (aria-live region ready for streamed events).
- */
-export function EventLogPlaceholder({
-  isSubmitting,
-  hasTask,
-}: {
-  isSubmitting: boolean;
-  hasTask: boolean;
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-card/70 p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="flex items-center gap-2 text-sm font-semibold">
-          <ListOrdered className="size-4 text-primary" aria-hidden="true" />
-          Agent events
-        </h4>
-        <Badge variant="outline">Live SSE in F5</Badge>
-      </div>
-
-      <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground" role="status">
-        <span
-          className={cn(
-            "size-2 shrink-0 rounded-full",
-            isSubmitting ? "animate-pulse bg-warning" : "bg-muted-foreground/40",
-          )}
-          aria-hidden="true"
-        />
-        {isSubmitting
-          ? "Waiting for the first agent event…"
-          : hasTask
-            ? "Task queued — live agent events will stream here via SSE in F5."
-            : "Events will appear here once a task is running."}
-      </p>
-
-      <ul className="mt-4 space-y-2.5" aria-hidden="true">
-        {PLACEHOLDER_ROWS.map((width) => (
-          <li key={width} className="flex items-center gap-2.5">
-            <span className="size-2 shrink-0 rounded-full bg-muted" />
-            <Skeleton className={cn("h-3", width)} />
-          </li>
-        ))}
-      </ul>
-      <div role="log" aria-live="polite" aria-label="Agent events" className="sr-only" />
     </div>
   );
 }

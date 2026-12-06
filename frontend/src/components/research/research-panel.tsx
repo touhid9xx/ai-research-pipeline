@@ -1,37 +1,41 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { Eye, EyeOff, FlaskConical, Loader2, Sparkles } from "lucide-react";
+import { Eye, EyeOff, FlaskConical, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { api, ApiError } from "@/lib/api/client";
-import type { ResearchStatusResponse } from "@/lib/api/schemas";
+import { AgentEventLog, TaskRunBanner } from "@/components/research/agent-event-log";
 import { EmptyReportState, ReportSkeleton } from "@/components/research/report-states";
-import { EventLogPlaceholder, TaskStatusCard } from "@/components/research/task-status-card";
+import { TaskStatusCard } from "@/components/research/task-status-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { api, ApiError } from "@/lib/api/client";
+import type { ResearchStatusResponse } from "@/lib/api/schemas";
+import { useAgentEvents } from "@/lib/api/use-agent-events";
+import { researchKeys } from "@/lib/query-keys";
 import { useUiStore } from "@/lib/stores/ui-store";
 import { cn } from "@/lib/utils";
 
-/** Mirrors the backend domain limit (B2 TopicHash, rule 17) until the
- *  Pydantic/Zod boundary schemas land in B4/F3. */
+/** Mirrors the backend domain limit (B2 TopicHash, rule 17). */
 export const MAX_TOPIC_LENGTH = 2000;
 
+const STATUS_POLL_INTERVAL_MS = 2000;
+
 /**
- * Research panel (F2 shell, F3 mock, F4 live).
+ * Research panel (F5 live wiring).
  *
- * Submit runs a real TanStack mutation: POST /api/v1/research (202
- * task_id) then GET the status projection for the card — polling until
- * terminal arrives with the SSE wiring in F5. Empty topics get an
- * immediate validation toast (the button stays clickable for that);
- * API failures render the styled inline error + a toast, both carrying
- * the backend request_id when present. The skeleton-preview toggle
- * still overrides the report area for layout review.
+ * Flow: submit (POST 202) → status query polls GET every 2s until the
+ * task reaches a terminal state (completed/failed) → SSE EventSource
+ * streams agent lifecycle events into the log while running. The status
+ * card always reflects the polled projection; the run banner shows the
+ * shimmering “Agent running…” state, the completion verdict, or the
+ * failure verdict with retry. Polling/submit failures render styled
+ * alerts with the backend request_id and explicit retry actions.
  */
 export function ResearchPanel() {
   const topicDraft = useUiStore((s) => s.topicDraft);
@@ -46,30 +50,41 @@ export function ResearchPanel() {
     retry: false,
   });
 
+  const taskId = submitMutation.data?.id ?? null;
+  const statusQuery = useQuery({
+    queryKey: researchKeys.status(taskId ?? "none"),
+    queryFn: ({ signal }) => {
+      if (!taskId) {
+        throw new Error("No task to poll");
+      }
+      return api.getResearchStatus(taskId, signal);
+    },
+    enabled: taskId !== null,
+    initialData: submitMutation.data,
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "completed" || status === "failed" ? false : STATUS_POLL_INTERVAL_MS;
+    },
+  });
+
+  const task = statusQuery.data ?? submitMutation.data;
+  const isTerminal = task?.status === "completed" || task?.status === "failed";
+
+  const { events, connectionState, reconnect } = useAgentEvents(taskId, taskId !== null && !isTerminal);
+
   const isTooLong = topicDraft.length > MAX_TOPIC_LENGTH;
   const hasDraft = topicDraft.trim().length > 0;
-  // Empty topics stay clickable so the validation toast can fire (F4
-  // verify); over-limit and in-flight states disable the button.
+  // Empty topics stay clickable so the validation toast can fire (F4);
+  // over-limit and in-flight states disable the button.
   const canSubmit = !isTooLong && !submitMutation.isPending;
-  const hasSubmitted = submitMutation.isPending || submitMutation.data !== undefined;
+  const hasSubmitted = submitMutation.isPending || task !== undefined;
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>): void {
-    e.preventDefault();
-    const topic = topicDraft.trim();
-    if (isTooLong || submitMutation.isPending) {
-      return;
-    }
-    if (!topic) {
-      toast.error("Enter a research topic first", {
-        description: "The topic is required (1–2000 characters).",
-      });
-      document.getElementById("research-topic")?.focus();
-      return;
-    }
+  function submitTopic(topic: string): void {
     submitMutation.mutate(topic, {
-      onSuccess: (task) => {
+      onSuccess: (submitted) => {
         toast.success("Research task queued", {
-          description: `task_id ${task.id}`,
+          description: `task_id ${submitted.id}`,
         });
       },
       onError: (error) => {
@@ -87,6 +102,29 @@ export function ResearchPanel() {
     });
   }
 
+  function handleSubmit(e: FormEvent<HTMLFormElement>): void {
+    e.preventDefault();
+    const topic = topicDraft.trim();
+    if (isTooLong || submitMutation.isPending) {
+      return;
+    }
+    if (!topic) {
+      toast.error("Enter a research topic first", {
+        description: "The topic is required (1–2000 characters).",
+      });
+      document.getElementById("research-topic")?.focus();
+      return;
+    }
+    submitTopic(topic);
+  }
+
+  function handleRetryResearch(): void {
+    const topic = submitMutation.variables ?? topicDraft.trim();
+    if (topic) {
+      submitTopic(topic);
+    }
+  }
+
   const reportBadge = showSkeletonPreview ? (
     <>
       <Loader2 className="size-3 animate-spin" aria-hidden="true" />
@@ -94,8 +132,10 @@ export function ResearchPanel() {
     </>
   ) : submitMutation.isPending ? (
     "Submitting…"
-  ) : submitMutation.data ? (
-    "Submitted"
+  ) : statusQuery.isError ? (
+    "Polling error"
+  ) : task ? (
+    task.status
   ) : (
     "Empty state"
   );
@@ -109,12 +149,12 @@ export function ResearchPanel() {
               <FlaskConical className="size-5 text-primary" aria-hidden="true" />
               New research task
             </CardTitle>
-            <Badge variant="outline">Live API · F4</Badge>
+            <Badge variant="outline">Live polling + SSE · F5</Badge>
           </div>
           <CardDescription>
             Describe what you want to know — names, timeframe and trade-offs
-            sharpen the agents’ work. Submits to POST /api/v1/research;
-            agent execution streams in with F5.
+            sharpen the agents’ work. Status polls until terminal while
+            agent events stream in live below.
           </CardDescription>
         </CardHeader>
 
@@ -141,7 +181,7 @@ export function ResearchPanel() {
                   {isTooLong
                     ? `Topic is ${topicDraft.length - MAX_TOPIC_LENGTH} characters over the ${MAX_TOPIC_LENGTH} limit.`
                     : hasDraft
-                      ? "Ready — submits to the live API (POST /api/v1/research)."
+                      ? "Ready — submits live; status polls and agent events stream below."
                       : "Be specific — the agents work better with a sharp question."}
                 </p>
                 <p
@@ -157,21 +197,35 @@ export function ResearchPanel() {
             </div>
 
             {submitMutation.isError && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                Submit failed
-                {submitMutation.error instanceof ApiError
-                  ? `: ${submitMutation.error.message}`
-                  : submitMutation.error instanceof Error
+              <div
+                role="alert"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-destructive"
+              >
+                <p>
+                  Submit failed
+                  {submitMutation.error instanceof ApiError
                     ? `: ${submitMutation.error.message}`
-                    : "."}
-                {submitMutation.error instanceof ApiError && submitMutation.error.requestId ? (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    (request_id: {submitMutation.error.requestId})
-                  </span>
-                ) : null}{" "}
-                Try again.
-              </p>
+                    : submitMutation.error instanceof Error
+                      ? `: ${submitMutation.error.message}`
+                      : "."}
+                  {submitMutation.error instanceof ApiError && submitMutation.error.requestId ? (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      (request_id: {submitMutation.error.requestId})
+                    </span>
+                  ) : null}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={submitMutation.isPending}
+                  onClick={handleRetryResearch}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  Retry submit
+                </Button>
+              </div>
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -192,7 +246,7 @@ export function ResearchPanel() {
 
               <div className="flex items-center gap-3">
                 <span className="hidden text-xs text-muted-foreground sm:inline">
-                  Live API · B4
+                  Live API · B4/B5
                 </span>
                 <Button
                   type="submit"
@@ -249,10 +303,46 @@ export function ResearchPanel() {
                   transition={{ duration: 0.25 }}
                   className="space-y-4"
                 >
-                  <TaskStatusCard task={submitMutation.data} isSubmitting={submitMutation.isPending} />
-                  <EventLogPlaceholder
-                    isSubmitting={submitMutation.isPending}
-                    hasTask={submitMutation.data !== undefined}
+                  {statusQuery.isError && (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+                    >
+                      <p>
+                        Status check failed
+                        {statusQuery.error instanceof ApiError
+                          ? `: ${statusQuery.error.message}`
+                          : statusQuery.error instanceof Error
+                            ? `: ${statusQuery.error.message}`
+                            : "."}
+                        {statusQuery.error instanceof ApiError && statusQuery.error.requestId ? (
+                          <span className="text-muted-foreground">
+                            {" "}
+                            (request_id: {statusQuery.error.requestId})
+                          </span>
+                        ) : null}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void statusQuery.refetch()}
+                      >
+                        <RotateCcw aria-hidden="true" />
+                        Retry status check
+                      </Button>
+                    </div>
+                  )}
+
+                  <TaskStatusCard task={task} isSubmitting={submitMutation.isPending} />
+
+                  {task && <TaskRunBanner task={task} onRetry={handleRetryResearch} />}
+
+                  <AgentEventLog
+                    events={events}
+                    connectionState={connectionState}
+                    hasTask={task !== undefined}
+                    onReconnect={reconnect}
                   />
                 </motion.div>
               ) : (

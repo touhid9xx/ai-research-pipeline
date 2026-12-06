@@ -1,5 +1,8 @@
-# BACKEND-B1: infrastructure only. api/worker services arrive in BACKEND-B6.
+# BACKEND-B6: full stack — api + worker + redis + kafka + prometheus + grafana.
+# Frontend (Next.js) still runs on the host at :3000 during development.
 # Grafana is mapped to 3001 so the Next.js frontend can own 3000 from F1 on.
+# Internal service-to-service traffic uses compose DNS + the Kafka internal
+# listener (kafka:29092); host-run processes use localhost defaults instead.
 services:
   redis:
     image: redis:7-alpine
@@ -49,6 +52,55 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "${API_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/1"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+      CORS_ORIGINS: "http://localhost:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    # Solo pool: matches the documented Windows dev command and keeps the
+    # fresh-container-per-task asyncio model deterministic; scale out by
+    # adding worker replicas (docker compose up -d --scale worker=N).
+    command: ["celery", "-A", "backend.composition.worker:celery_app", "worker", "--loglevel=info", "--pool=solo", "-Q", "rp.research"]
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/1"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
 
   prometheus:
     image: prom/prometheus:v2.55.1

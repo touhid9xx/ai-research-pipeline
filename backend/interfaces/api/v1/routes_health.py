@@ -45,8 +45,13 @@ async def _ping(port: object) -> bool:
 
 
 @router.get("/healthz", response_model=HealthResponse)
+@router.get("/health", response_model=HealthResponse, include_in_schema=False)
 async def healthz() -> HealthResponse:
-    """Liveness: the process is up."""
+    """Liveness: the process is up.
+
+    ``/health`` is a hidden alias of ``/healthz`` for generic probes and
+    platforms that hardcode that path (canonical route stays /healthz).
+    """
     return HealthResponse(status="ok")
 
 
