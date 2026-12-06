@@ -1,4 +1,4 @@
-"""Kafka event producer adapter (EventBusPort) — BACKEND-B3.
+"""Kafka event producer adapter (EventBusPort) — BACKEND-B3, fixed in B5.
 
 Serialization is plain JSON with sorted keys (stable bytes for a given
 event; ``default=str`` keeps odd payload values encodable). Publication
@@ -8,15 +8,26 @@ EventStreamError is raised (rule 9). Every successful publish increments
 ``kafka_events_emitted_total`` and carries event_type/task_id/request_id
 headers (request_id from the logging context, rule 13).
 
-The confluent-kafka AIOProducer is constructed by composition (SPE) and
-injected; tests inject a stub with the same async surface.
+Why the synchronous Producer? confluent-kafka's AIOProducer batches
+messages and explicitly rejects headers in batch mode
+(``NotImplementedError: Headers are not supported in AIOProducer batch
+mode`` — found live in B5). Headers are required here (rule 13), so this
+adapter uses sync ``Producer.produce`` with a delivery callback,
+offloaded with ``asyncio.to_thread`` to keep the async port non-blocking.
+The consumer side keeps async AIOConsumer (no such limitation).
+
+The producer is constructed by composition (SPE) and injected; tests
+inject a stub with the same sync surface.
 """
 
 import asyncio
 import json
+import threading
+import time
 from collections.abc import Mapping
+from typing import Any, cast
 
-from confluent_kafka.aio import AIOProducer
+from confluent_kafka import Producer
 
 from backend.core.logging import current_request_id, get_logger
 from backend.core.metrics import record_kafka_event
@@ -26,6 +37,8 @@ logger = get_logger("kafka_producer")
 
 DEFAULT_TOPIC = "rp.agent.events"
 DEFAULT_DLQ_TOPIC = "rp.agent.events.dlq"
+
+_DELIVERY_TIMEOUT_SECONDS = 5.0
 
 
 def serialize_event(event: Mapping[str, object]) -> bytes:
@@ -44,11 +57,11 @@ def deserialize_event(payload: bytes | str) -> dict[str, object]:
 
 
 class KafkaEventBus:
-    """EventBusPort over confluent-kafka AIOProducer with retry + DLQ."""
+    """EventBusPort over confluent-kafka Producer (sync, via to_thread)."""
 
     def __init__(
         self,
-        producer: AIOProducer,
+        producer: Producer,
         *,
         topic: str = DEFAULT_TOPIC,
         dlq_topic: str = DEFAULT_DLQ_TOPIC,
@@ -61,9 +74,33 @@ class KafkaEventBus:
         self._max_retries = max_retries
         self._backoff_base_seconds = backoff_base_seconds
 
+    def _produce_sync(self, topic: str, payload: bytes, headers: list[tuple[str, bytes]]) -> None:
+        """Produce one message and wait for its delivery callback."""
+        delivered = threading.Event()
+        holder: dict[str, Any] = {}
+
+        def on_delivery(err: Any, msg: Any) -> None:
+            holder["error"] = err
+            delivered.set()
+
+        self._producer.produce(
+            topic,
+            value=payload,
+            headers=cast("list[tuple[str, str | bytes | None]]", headers),
+            callback=on_delivery,
+        )
+        deadline = time.monotonic() + _DELIVERY_TIMEOUT_SECONDS
+        while not delivered.is_set():
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"kafka delivery timed out for topic {topic}")
+            self._producer.poll(0.1)
+        error = holder.get("error")
+        if error is not None:
+            raise RuntimeError(str(error))
+
     async def ping(self) -> bool:
         try:
-            await self._producer.list_topics(timeout=2.0)
+            await asyncio.to_thread(self._producer.list_topics, timeout=2.0)
             return True
         except Exception:
             logger.warning("kafka_producer_ping_failed")
@@ -83,7 +120,7 @@ class KafkaEventBus:
         last_error: Exception | None = None
         for attempt in range(self._max_retries + 1):
             try:
-                await self._producer.produce(self._topic, value=payload, headers=headers)
+                await asyncio.to_thread(self._produce_sync, self._topic, payload, headers)
                 record_kafka_event(event_type)
                 return
             except Exception as exc:  # librdkafka errors surface as KafkaException etc.
@@ -101,10 +138,11 @@ class KafkaEventBus:
 
         # Terminal failure: park the payload on the DLQ, then signal upward.
         try:
-            await self._producer.produce(
+            await asyncio.to_thread(
+                self._produce_sync,
                 self._dlq_topic,
-                value=payload,
-                headers=[*headers, ("x-dlq-reason", b"retries_exhausted")],
+                payload,
+                [*headers, ("x-dlq-reason", b"retries_exhausted")],
             )
             logger.error(
                 "kafka_publish_dlq topic=%s dlq=%s event_type=%s",
@@ -121,10 +159,6 @@ class KafkaEventBus:
 
     async def aclose(self) -> None:
         try:
-            await asyncio.wait_for(self._producer.flush(), timeout=5.0)
+            await asyncio.wait_for(asyncio.to_thread(self._producer.flush, 5.0), timeout=6.0)
         except Exception:
             logger.warning("kafka_producer_flush_failed_or_timed_out")
-        try:
-            await asyncio.wait_for(self._producer.close(), timeout=5.0)
-        except Exception:
-            logger.warning("kafka_producer_close_failed_or_timed_out")

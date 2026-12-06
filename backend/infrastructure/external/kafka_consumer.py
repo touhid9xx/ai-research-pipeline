@@ -11,7 +11,7 @@ stub with the same async surface (``consume``/``list_topics``/``close``).
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 
 from confluent_kafka.aio import AIOConsumer
 
@@ -48,13 +48,23 @@ class KafkaEventConsumer:
 
     @staticmethod
     def parse_message(message: object) -> dict[str, object] | None:
-        """Deserialize one broker message; None for poison/empty payloads."""
-        raw = getattr(message, "value", None)
+        """Deserialize one broker message; None for poison/empty payloads.
+
+        Real confluent-kafka messages expose ``value()`` as a *method*;
+        test doubles use a plain attribute. Support attribute, callable,
+        and mapping shapes.
+        """
+        if isinstance(message, Mapping):
+            raw: object = message.get("value")
+        else:
+            raw = getattr(message, "value", None)
+        if callable(raw):
+            raw = raw()
         if raw is None:
             return None
         try:
-            return deserialize_event(raw)
-        except (ValueError, UnicodeDecodeError):
+            return deserialize_event(raw)  # type: ignore[arg-type]
+        except (ValueError, UnicodeDecodeError, TypeError):
             logger.warning("kafka_consumer_poison_message_skipped")
             return None
 

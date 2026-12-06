@@ -21,10 +21,11 @@ dependencies = [
     "pydantic-settings>=2.6,<3.0",
     "python-json-logger>=3.3,<4.0",
     "prometheus-fastapi-instrumentator>=8.0,<9.0",
-    "redis>=5.2,<6.0",
-    # B3 adapters. celery joins in B5 with celery_queue.py.
+    # Kombu (Celery 5.7) redis transport requires redis-py >= 6.1.
+    "redis>=6.1,<7.0",
     "confluent-kafka>=2.8,<3.0",
     "langchain>=1.0,<2.0",
+    "celery>=5.4,<6.0",
 ]
 
 [project.optional-dependencies]
@@ -69,6 +70,12 @@ exclude = ["backend/tests/"]
 [[tool.mypy.overrides]]
 module = "backend.tests.*"
 ignore_errors = true
+
+# Celery ships no type stubs; treat its surface as Any at the boundary
+# (our own queue/worker code stays fully typed around it).
+[[tool.mypy.overrides]]
+module = "celery.*"
+ignore_missing_imports = true
 
 # ---------------------------------------------------------------------------
 # Pytest

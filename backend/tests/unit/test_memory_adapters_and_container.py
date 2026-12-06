@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from celery import Celery
 
 from backend.application.ports import (
     AgentRuntimePort,
@@ -14,6 +15,7 @@ from backend.application.ports import (
 from backend.composition.container import build_container
 from backend.core.config import Settings
 from backend.domain.entities import ResearchTask
+from backend.infrastructure.external.celery_queue import CeleryTaskQueue
 from backend.infrastructure.external.kafka_consumer import KafkaEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
 from backend.infrastructure.external.langchain_runtime import LangChainAgentRuntime
@@ -98,13 +100,15 @@ async def test_build_container_wires_all_ports() -> None:
     settings = Settings(_env_file=None, environment="test")
     container = build_container(settings)
     assert container.settings is settings
-    # B2/B3: Redis + Kafka + LangChain adapters wired by composition;
+    # B2–B5: Redis + Kafka + LangChain + Celery wired by composition;
     # underlying clients are lazy (no broker/model connection at build).
     assert isinstance(container.cache, RedisCache)
     assert isinstance(container.task_store, RedisTaskStore)
     assert isinstance(container.event_bus, KafkaEventBus)
     assert isinstance(container.agent_runtime, LangChainAgentRuntime)
     assert isinstance(container.event_consumer, KafkaEventConsumer)
+    assert isinstance(container.task_queue, CeleryTaskQueue)
+    assert isinstance(container.celery_app, Celery)
     await container.aclose()  # must not raise
 
 

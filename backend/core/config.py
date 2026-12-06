@@ -31,6 +31,8 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
     celery_broker_url: str = "redis://localhost:6379/1"
+    celery_result_backend: str = "redis://localhost:6379/1"
+    celery_queue_name: str = "rp.research"
     kafka_bootstrap_servers: str = "localhost:9092"
     kafka_events_topic: str = "rp.agent.events"
     kafka_events_dlq_topic: str = "rp.agent.events.dlq"

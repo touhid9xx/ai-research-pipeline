@@ -20,6 +20,7 @@ MODULES = [
     "backend.application.use_cases.submit_research",
     "backend.infrastructure",
     "backend.infrastructure.external",
+    "backend.infrastructure.external.celery_queue",
     "backend.infrastructure.external.kafka_consumer",
     "backend.infrastructure.external.kafka_producer",
     "backend.infrastructure.external.langchain_runtime",

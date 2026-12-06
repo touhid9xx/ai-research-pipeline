@@ -3,15 +3,17 @@
 ``build_container`` is the ONLY place concrete adapters (and their clients)
 are instantiated. B2 wired Redis cache/task store; B3 wires the Kafka
 event bus/consumer and the LangChain agent runtime (deterministic stub
-model — swap for a provider model here when credentials exist). The task
-queue remains an in-memory stub until B5 (Celery) — inside this function
-only.
+model — swap for a provider model here when credentials exist). B5 wires
+the Celery task queue (dispatch only; execution lives in
+composition/worker.py) — inside this function only.
 """
 
 from dataclasses import dataclass
 from typing import cast
 
-from confluent_kafka.aio import AIOConsumer, AIOProducer
+from celery import Celery
+from confluent_kafka import Producer
+from confluent_kafka.aio import AIOConsumer
 from redis.asyncio import Redis
 
 from backend.application.ports import (
@@ -22,13 +24,14 @@ from backend.application.ports import (
     TaskStorePort,
 )
 from backend.core.config import Settings
+from backend.core.logging import get_logger
+from backend.infrastructure.external.celery_queue import CeleryTaskQueue, build_celery_app
 from backend.infrastructure.external.kafka_consumer import KafkaEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
 from backend.infrastructure.external.langchain_runtime import (
     LangChainAgentRuntime,
     build_stub_model,
 )
-from backend.infrastructure.external.memory_adapters import MemoryTaskQueue
 from backend.infrastructure.repositories.redis_cache import RedisCache
 from backend.infrastructure.repositories.redis_task_store import RedisTaskStore
 
@@ -46,6 +49,7 @@ class Container:
     event_bus: EventBusPort
     agent_runtime: AgentRuntimePort
     event_consumer: KafkaEventConsumer | None = None
+    celery_app: Celery | None = None
 
     async def aclose(self) -> None:
         """Dispose every adapter that supports it (flush/close on shutdown)."""
@@ -79,13 +83,17 @@ def _redis_client(redis_url: str) -> Redis:
 
 def build_container(settings: Settings) -> Container:
     """Build the full object graph. The single wiring point for the app."""
-    producer = AIOProducer(
+    # Route librdkafka's own logs through our JSON logger (backend.kafka)
+    # instead of raw stderr FAIL spam.
+    kafka_logger = get_logger("kafka")
+    producer = Producer(
         {
             "bootstrap.servers": settings.kafka_bootstrap_servers,
             "client.id": "rp-event-producer",
             "enable.idempotence": True,
             "message.timeout.ms": 5000,
             "socket.timeout.ms": 5000,
+            "logger": kafka_logger,
         }
     )
     consumer = AIOConsumer(
@@ -96,13 +104,15 @@ def build_container(settings: Settings) -> Container:
             "auto.offset.reset": "earliest",
             "session.timeout.ms": 10000,
             "socket.timeout.ms": 5000,
+            "logger": kafka_logger,
         }
     )
+    celery_app = build_celery_app(settings)
     return Container(
         settings=settings,
         cache=RedisCache(_redis_client(settings.redis_url)),
         task_store=RedisTaskStore(_redis_client(settings.redis_url)),
-        task_queue=MemoryTaskQueue(),
+        task_queue=CeleryTaskQueue(celery_app, queue_name=settings.celery_queue_name),
         event_bus=KafkaEventBus(
             producer,
             topic=settings.kafka_events_topic,
@@ -112,4 +122,5 @@ def build_container(settings: Settings) -> Container:
             build_stub_model(), model_version=settings.agent_model_version
         ),
         event_consumer=KafkaEventConsumer(consumer, topic=settings.kafka_events_topic),
+        celery_app=celery_app,
     )

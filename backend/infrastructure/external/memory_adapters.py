@@ -23,7 +23,7 @@ class MemoryTaskQueue:
         return task_id
 
     async def aclose(self) -> None:
-        self.enqueued.clear()
+        return None  # close != clear (mirrors real adapter semantics)
 
 
 class MemoryEventBus:
@@ -39,7 +39,7 @@ class MemoryEventBus:
         self.events.append(dict(event))
 
     async def aclose(self) -> None:
-        self.events.clear()
+        return None  # close != clear (mirrors real adapter semantics)
 
 
 class StubAgentRuntime:

@@ -37,7 +37,9 @@ class MemoryCache:
         self._store.pop(key, None)
 
     async def aclose(self) -> None:
-        self._store.clear()
+        # Closing a handle must not delete data (mirrors Redis semantics);
+        # the dict lives until the adapter itself is garbage-collected.
+        return None
 
 
 class MemoryTaskStore:
@@ -64,5 +66,5 @@ class MemoryTaskStore:
         return await self.get(task_id) if task_id is not None else None
 
     async def aclose(self) -> None:
-        self._tasks.clear()
-        self._by_topic_hash.clear()
+        # See MemoryCache.aclose: close != delete.
+        return None

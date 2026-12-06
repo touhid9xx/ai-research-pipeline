@@ -77,7 +77,12 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
 - ✅ **FRONTEND-F4** — live submit: real `POST /api/v1/research` mutation
   (mock transport deleted), Zod boundary validation, styled error state +
   toasts carrying the backend `request_id`, empty-topic validation toast.
-- ⏳ BACKEND-B5 … FRONTEND-F6 — see the stage plan in the build prompt.
+- ✅ **BACKEND-B5** — Celery queue (`celery_queue.py`, `send_task` by name
+  with deterministic task ids) + `composition/worker.py` wrapping
+  `run_agent` across all four roles (fresh container per task, autoretry
+  for broker/stream errors only). Manual live check: long topic →
+  202 → polling `pending→running→completed`; Kafka SSE replay verified.
+- ⏳ FRONTEND-F5 … BACKEND-B6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
@@ -98,6 +103,10 @@ docker compose ps
 .\.venv\Scripts\Activate.ps1
 python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 # equivalent: python -m backend.main
+
+# Worker (separate PowerShell tab; Windows requires the solo pool)
+.\.venv\Scripts\Activate.ps1
+celery -A backend.composition.worker:celery_app worker --loglevel=info --pool=solo -Q rp.research
 
 # checks (another tab)
 Invoke-RestMethod http://127.0.0.1:8000/healthz

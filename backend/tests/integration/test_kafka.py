@@ -27,30 +27,37 @@ EVENT: dict[str, object] = {
 
 
 class StubProducer:
-    """AIOProducer double: records produce calls, fails N times first."""
+    """Sync Producer double: records produce calls, fails N times first,
+    invokes the delivery callback on success (sync Producer surface)."""
 
     def __init__(self, *, fail_times: int = 0) -> None:
         self.calls: list[tuple[str, bytes, list[tuple[str, bytes]]]] = []
         self._fail_times = fail_times
         self.flushed = False
-        self.closed = False
 
-    async def produce(
-        self, topic: str, value: bytes | None = None, headers: list[tuple[str, bytes]] | None = None
+    def produce(
+        self,
+        topic: str,
+        value: bytes | None = None,
+        headers: list[tuple[str, bytes]] | None = None,
+        callback: object = None,
     ) -> None:
         self.calls.append((topic, value or b"", headers or []))
         if self._fail_times > 0:
             self._fail_times -= 1
             raise RuntimeError("broker unavailable")
+        if callable(callback):
+            callback(None, StubMessage(value or b""))
 
-    async def list_topics(self, timeout: float | None = None) -> object:
+    def poll(self, timeout: float = 0.0) -> int:
+        return 0
+
+    def list_topics(self, timeout: float | None = None) -> object:
         return object()
 
-    async def flush(self) -> None:
+    def flush(self, timeout: float = -1) -> int:
         self.flushed = True
-
-    async def close(self) -> None:
-        self.closed = True
+        return 0
 
 
 class StubMessage:
@@ -134,12 +141,18 @@ async def test_kafka_publish_retries_with_backoff_then_succeeds() -> None:
 async def test_kafka_publish_exhausts_retries_to_dlq_then_raises() -> None:
     # Producer that fails main-topic calls but accepts the DLQ call.
     class DlqFriendlyProducer(StubProducer):
-        async def produce(
-            self, topic: str, value: bytes | None = None, headers: object = None
-        ) -> None:  # type: ignore[override]
+        def produce(  # type: ignore[override]
+            self,
+            topic: str,
+            value: bytes | None = None,
+            headers: object = None,
+            callback: object = None,
+        ) -> None:
             self.calls.append((topic, value or b"", headers or []))  # type: ignore[arg-type]
             if topic != "rp.agent.events.dlq":
                 raise RuntimeError("broker unavailable")
+            if callable(callback):
+                callback(None, StubMessage(value or b""))
 
     dlq_producer = DlqFriendlyProducer()
     with pytest.raises(EventStreamError):
@@ -179,9 +192,19 @@ async def test_kafka_consumer_parse_message_poison_returns_none() -> None:
     assert KafkaEventConsumer.parse_message(StubMessage(serialize_event(EVENT))) == EVENT
 
 
+def test_kafka_consumer_parse_message_supports_value_method() -> None:
+    # Real confluent-kafka messages expose value() as a method, not bytes.
+    class MethodMessage:
+        def value(self) -> bytes:
+            return serialize_event(EVENT)
+
+    assert KafkaEventConsumer.parse_message(MethodMessage()) == EVENT
+    assert KafkaEventConsumer.parse_message({"value": serialize_event(EVENT)}) == EVENT
+
+
 async def test_kafka_adapters_ping_false_on_errors() -> None:
     class BrokenProducer(StubProducer):
-        async def list_topics(self, timeout: float | None = None) -> object:
+        def list_topics(self, topic: object = None, timeout: float | None = None) -> object:
             raise RuntimeError("broker down")
 
     assert await _bus(BrokenProducer()).ping() is False
@@ -198,7 +221,6 @@ async def test_kafka_adapters_aclose() -> None:
     producer = StubProducer()
     await _bus(producer).aclose()
     assert producer.flushed is True
-    assert producer.closed is True
     consumer_stub = StubConsumer([])
     await KafkaEventConsumer(consumer_stub, topic="t").aclose()  # type: ignore[arg-type]
     assert consumer_stub.closed is True
