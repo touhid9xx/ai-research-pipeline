@@ -1,21 +1,23 @@
 """Outbound ports (typing.Protocol) implemented by infrastructure adapters.
 
-Created in B1 with the minimal health/cache contract so the SPE container and
-deps type-check; BACKEND-B2/B3/B5 expand these protocols as the Redis, Kafka,
-Celery and LangChain adapters land. Application code depends only on these
-interfaces — never on a concrete client.
-
-Payloads are plain ``Mapping``/``str`` in B1 so the layer stays free of any
-persistence or agent-framework types.
+Expanded in BACKEND-B2: TaskStorePort now speaks in domain entities
+(ResearchTask) instead of B1's placeholder payload dicts. CachePort keeps a
+generic string contract (CachePort is for cache-shaped data, TaskStorePort
+for task-shaped persistence). BACKEND-B3/B5 expand EventBusPort and
+TaskQueuePort as the Kafka/Celery adapters land. Application code depends
+only on these interfaces — never on a concrete client.
 """
 
 from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
+from backend.domain.entities import ResearchTask
+
 
 @runtime_checkable
 class CachePort(Protocol):
-    """Key/value cache with TTL (Redis in B2)."""
+    """Key/value cache with TTL (Redis adapter in B2). Keys are namespaced
+    by the adapter (``rp:cache:<key>``) and TTL-bound when a TTL is given."""
 
     async def ping(self) -> bool:
         """Return True when the backing store answers."""
@@ -33,21 +35,37 @@ class CachePort(Protocol):
         """Remove ``key`` if present."""
         ...
 
+    async def aclose(self) -> None:
+        """Release underlying connections."""
+        ...
+
 
 @runtime_checkable
 class TaskStorePort(Protocol):
-    """Persistence-shaped store for research task state (Redis in B2)."""
+    """Persistence-shaped store for ResearchTask entities (Redis in B2).
+
+    ``topic_hash`` is unique (domain model): saving an existing hash upserts
+    by task id and keeps the hash index pointing at that task.
+    """
 
     async def ping(self) -> bool:
         """Return True when the backing store answers."""
         ...
 
-    async def save(self, task_id: str, payload: Mapping[str, str]) -> None:
-        """Persist the task payload under ``task_id``."""
+    async def save(self, task: ResearchTask) -> None:
+        """Persist ``task`` (insert or overwrite by id)."""
         ...
 
-    async def get(self, task_id: str) -> dict[str, str] | None:
-        """Return the stored payload for ``task_id`` or None."""
+    async def get(self, task_id: str) -> ResearchTask | None:
+        """Return the task for ``task_id`` or None."""
+        ...
+
+    async def get_by_topic_hash(self, topic_hash: str) -> ResearchTask | None:
+        """Return the task for a topic hash (idempotent submit) or None."""
+        ...
+
+    async def aclose(self) -> None:
+        """Release underlying connections."""
         ...
 
 
@@ -63,6 +81,10 @@ class TaskQueuePort(Protocol):
         """Enqueue work for ``task_id``; return the broker job id."""
         ...
 
+    async def aclose(self) -> None:
+        """Release underlying connections / producer handles."""
+        ...
+
 
 @runtime_checkable
 class EventBusPort(Protocol):
@@ -76,6 +98,10 @@ class EventBusPort(Protocol):
         """Publish one lifecycle event."""
         ...
 
+    async def aclose(self) -> None:
+        """Flush and release the producer."""
+        ...
+
 
 @runtime_checkable
 class AgentRuntimePort(Protocol):
@@ -85,4 +111,8 @@ class AgentRuntimePort(Protocol):
 
     async def ping(self) -> bool:
         """Return True when the agent runtime is available."""
+        ...
+
+    async def aclose(self) -> None:
+        """Release runtime resources."""
         ...

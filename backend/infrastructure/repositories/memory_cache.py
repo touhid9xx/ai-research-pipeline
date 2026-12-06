@@ -1,12 +1,13 @@
-"""In-memory cache + task store adapters (BACKEND-B1 skeleton).
+"""In-memory cache + task store adapters.
 
-These keep B1 runnable and testable with zero external services. They are
-replaced by Redis adapters in BACKEND-B2 (redis_cache.py / redis_task_store.py)
-and remain useful as test doubles. Only composition/ may instantiate them.
+Originally the BACKEND-B1 skeleton; since B2 they serve as test doubles
+behind the same ports as the Redis adapters. Only composition/ (and tests)
+may instantiate them.
 """
 
 import time
-from collections.abc import Mapping
+
+from backend.domain.entities import ResearchTask
 
 
 class MemoryCache:
@@ -40,20 +41,28 @@ class MemoryCache:
 
 
 class MemoryTaskStore:
-    """Dict-backed TaskStorePort."""
+    """Dict-backed TaskStorePort. Stores deep copies (dict round-trip) so
+    callers cannot mutate stored state by reference."""
 
     def __init__(self) -> None:
-        self._tasks: dict[str, dict[str, str]] = {}
+        self._tasks: dict[str, ResearchTask] = {}
+        self._by_topic_hash: dict[str, str] = {}
 
     async def ping(self) -> bool:
         return True
 
-    async def save(self, task_id: str, payload: Mapping[str, str]) -> None:
-        self._tasks[task_id] = dict(payload)
+    async def save(self, task: ResearchTask) -> None:
+        self._tasks[task.id] = ResearchTask.from_dict(task.to_dict())
+        self._by_topic_hash[task.topic_hash.value] = task.id
 
-    async def get(self, task_id: str) -> dict[str, str] | None:
+    async def get(self, task_id: str) -> ResearchTask | None:
         task = self._tasks.get(task_id)
-        return dict(task) if task is not None else None
+        return ResearchTask.from_dict(task.to_dict()) if task is not None else None
+
+    async def get_by_topic_hash(self, topic_hash: str) -> ResearchTask | None:
+        task_id = self._by_topic_hash.get(topic_hash)
+        return await self.get(task_id) if task_id is not None else None
 
     async def aclose(self) -> None:
         self._tasks.clear()
+        self._by_topic_hash.clear()

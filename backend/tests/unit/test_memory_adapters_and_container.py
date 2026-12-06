@@ -13,12 +13,15 @@ from backend.application.ports import (
 )
 from backend.composition.container import build_container
 from backend.core.config import Settings
+from backend.domain.entities import ResearchTask
 from backend.infrastructure.external.memory_adapters import (
     MemoryEventBus,
     MemoryTaskQueue,
     StubAgentRuntime,
 )
 from backend.infrastructure.repositories.memory_cache import MemoryCache, MemoryTaskStore
+from backend.infrastructure.repositories.redis_cache import RedisCache
+from backend.infrastructure.repositories.redis_task_store import RedisTaskStore
 from backend.interfaces.deps import (
     get_agent_runtime,
     get_cache,
@@ -49,13 +52,18 @@ async def test_memory_task_store_save_get_and_copy_isolation(
     fake_task_store: MemoryTaskStore,
 ) -> None:
     assert await fake_task_store.get("nope") is None
-    payload = {"status": "pending", "topic_hash": "abc"}
-    await fake_task_store.save("t-1", payload)
-    payload["status"] = "mutated"
+    assert await fake_task_store.get_by_topic_hash("0" * 64) is None
+    task = ResearchTask.create("quantum error correction", model_version="test-1.0", task_id="t-1")
+    await fake_task_store.save(task)
+    task.topic_snippet = "mutated after save"
     stored = await fake_task_store.get("t-1")
-    assert stored == {"status": "pending", "topic_hash": "abc"}
-    stored["status"] = "mutated-again"
-    assert (await fake_task_store.get("t-1"))["status"] == "pending"
+    assert stored is not None
+    assert stored.topic_snippet == "quantum error correction"
+    assert stored.topic_hash == task.topic_hash
+    stored.topic_snippet = "mutated after get"
+    again = await fake_task_store.get_by_topic_hash(task.topic_hash.value)
+    assert again is not None and again.id == "t-1"
+    assert again.topic_snippet == "quantum error correction"
 
 
 async def test_memory_task_queue_enqueue_returns_task_id(fake_task_queue: MemoryTaskQueue) -> None:
@@ -87,7 +95,9 @@ async def test_build_container_wires_all_ports() -> None:
     settings = Settings(_env_file=None, environment="test")
     container = build_container(settings)
     assert container.settings is settings
-    assert isinstance(container.cache, MemoryCache)
+    # B2: Redis adapters wired by composition; clients are lazy (no connect).
+    assert isinstance(container.cache, RedisCache)
+    assert isinstance(container.task_store, RedisTaskStore)
     assert isinstance(container.agent_runtime, StubAgentRuntime)
     await container.aclose()  # must not raise
 

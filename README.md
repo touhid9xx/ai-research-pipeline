@@ -56,6 +56,10 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
   (factory/container/lifespan/deps), `/healthz` + `/readyz`, Prometheus,
   CI, architecture tests. This README section.
 - ✅ **FRONTEND-F1** — Next.js 15 app in `frontend/` (see Frontend section).
+- ✅ **BACKEND-B2** — domain entities/value objects, entity-based
+  `TaskStorePort`, `submit_research` use case (idempotent by topic hash),
+  Redis cache + task-store adapters wired in `composition/container.py`
+  (queue/event-bus/agent-runtime still in-memory stubs until B3/B5).
 - ⏳ FRONTEND-F2 … BACKEND-B6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
