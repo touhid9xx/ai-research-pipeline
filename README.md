@@ -1,0 +1,109 @@
+# Agentic Research Pipeline
+
+Multi-agent autonomous research platform: submit a topic → parallel
+**Search / Extract / Validate / Synthesize** agents → structured report with
+interactive charts streamed to the UI. Built learn-by-doing, backend ↔
+frontend stages alternating (B1…B6, F1…F6), every backend stage gated by
+`ruff` + `mypy --strict` + `pytest --cov-fail-under=80` + architecture tests.
+
+## Architecture (Onion + Single Point of Entry)
+
+Dependencies point **inward only**. Only `composition/` wires concrete
+implementations; only `composition/app_factory.py` constructs `FastAPI()`.
+
+```
+        ┌──────────────────────── composition/ (SPE) ────────────────────────┐
+        │  app_factory.create_app() · container.build_container()            │
+        │  lifespan.app lifecycle · worker.py (B5)                           │
+        └───────────────┬──────────────────────────────────┬─────────────────┘
+                        │                                  │
+       interfaces/ ─────┴───► application/ports.py ◄─── infrastructure/
+       FastAPI routers        (Protocols)                adapters (Redis,
+       schemas, errors,       ▲                           Kafka, Celery,
+       middleware, deps       │                           LangChain)
+                              │
+                           domain/   (pure Python — entities, value
+                                      objects, exceptions; zero I/O)
+
+   core/  config (pydantic-settings) · structured JSON logging · metrics
+          (imported by outer layers; in none of them)
+
+   dependency rule:  domain <- application <- infrastructure
+                                          <- interfaces
+                         composition imports everything, nothing imports it
+                         (except deps.py TYPE_CHECKING annotation of Container)
+```
+
+### Module map
+
+```
+backend/
+  domain/          entities.py (B2) · value_objects.py (B2) · exceptions.py
+  application/     ports.py · use_cases/ (submit_research B2, run_agent B3, stream_events B4)
+  infrastructure/  repositories/ (redis_cache, redis_task_store — B2)
+                   external/ (langchain_runtime, kafka_producer/consumer — B3; celery_queue — B5)
+  interfaces/      api/v1/ (routes_health · routes_research B4) · schemas/ · errors.py · deps.py · middleware/request_id.py
+  composition/     app_factory.py · container.py · lifespan.py · worker.py (B5)
+  core/            config.py · logging.py · metrics.py
+  tests/           unit/ · integration/
+pyproject.toml     (repo root — see note in the file)
+docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
+```
+
+## Stage status
+
+- ✅ **BACKEND-B1** — skeleton, Docker infra, config/logging, SPE
+  (factory/container/lifespan/deps), `/healthz` + `/readyz`, Prometheus,
+  CI, architecture tests. This README section.
+- ⏳ FRONTEND-F1 … BACKEND-B6 — see the stage plan in the build prompt.
+
+## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
+
+```powershell
+# one-time: venv + deps  (if activation is blocked first run:
+#   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass)
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+Copy-Item .env.example .env
+
+# infra (Redis, Kafka, Prometheus, Grafana on :3001)
+docker compose up -d redis kafka prometheus grafana
+docker compose ps
+
+# API (separate PowerShell tab)
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn backend.composition.app_factory:create_app --factory --reload --host 127.0.0.1 --port 8000
+
+# checks (another tab)
+Invoke-RestMethod http://127.0.0.1:8000/healthz
+Invoke-RestMethod http://127.0.0.1:8000/readyz
+curl.exe http://127.0.0.1:8000/metrics
+# Prometheus http://localhost:9090 · Grafana http://localhost:3001 (admin/admin)
+
+# quality gate = CI
+ruff check .
+mypy backend
+pytest --cov=backend --cov-report=term-missing --cov-fail-under=80
+docker compose config --quiet
+```
+
+Endpoints in B1: `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /docs`.
+
+Environment: see `.env.example`. Company config only via env vars, validated
+at startup (fail-fast). Never commit `.env`.
+
+## Notes / deliberate spec deviations (B1)
+
+1. `pyproject.toml` at repo root (not inside `backend/`) so
+   `mypy backend` / `pytest --cov=backend` work verbatim from the root.
+2. `domain/exceptions.py` + `application/ports.py` created minimally in B1
+   (the SPE container/DI need them to type-check); B2 expands both.
+3. In-memory adapters (`MemoryCache`, …) behind the ports for B1; Redis in
+   B2, Kafka/LangChain in B3, Celery in B5 — swapped inside
+   `composition/container.py` only. `celery`/`confluent-kafka`/`langchain`
+   deps are added to `pyproject.toml` in the stage that imports them.
+4. Grafana host port **3001** so Next.js can own 3000 from F1.
+5. B1 skeleton adapters are constructed with keyword wiring only in
+   `build_container` — no module outside `composition/` constructs clients.

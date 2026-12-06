@@ -1,0 +1,41 @@
+{
+  "title": "Agentic Research Pipeline",
+  "uid": "research-pipeline",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "HTTP requests per second",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "sum(rate(http_requests_total[2m]))", "legendFormat": "req/s" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP latency p95 (seconds)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le))" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Agent steps completed",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "sum(agent_step_total{status=\"completed\"}) by (agent_role)", "legendFormat": "{{agent_role}}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Kafka events emitted",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        { "expr": "sum(kafka_events_emitted_total) by (event_type)", "legendFormat": "{{event_type}}" }
+      ]
+    }
+  ]
+}

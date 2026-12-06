@@ -1,0 +1,86 @@
+# Agentic Research Pipeline — BACKEND-B1
+# NOTE (spec deviation, intentional): pyproject.toml lives at the repo root, not
+# inside backend/, so the mandated commands work verbatim from the repo root:
+#   ruff check . ; mypy backend ; pytest --cov=backend
+# backend/ itself is the importable package (backend.domain, backend.application, ...)
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-research-pipeline"
+version = "0.1.0"
+description = "Multi-agent autonomous research platform (onion architecture + SPE)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+dependencies = [
+    # B1 runtime. celery / confluent-kafka / langchain are added in B3/B5
+    # together with the adapters that actually import them (no unused deps).
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.34,<1.0",
+    "pydantic>=2.9,<3.0",
+    "pydantic-settings>=2.6,<3.0",
+    "python-json-logger>=3.3,<4.0",
+    "prometheus-fastapi-instrumentator>=8.0,<9.0",
+    "redis>=5.2,<6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9.0",
+    "pytest-asyncio>=0.24,<1.0",
+    "pytest-cov>=6.0,<7.0",
+    "fakeredis>=2.26,<3.0",
+    "httpx>=0.28,<1.0",
+    "ruff>=0.8,<1.0",
+    "mypy>=1.13,<2.0",
+    "pre-commit>=4.0,<5.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend"]
+
+# ---------------------------------------------------------------------------
+# Ruff
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend"]
+
+# ---------------------------------------------------------------------------
+# Mypy — strict for source, tests excluded (typed fixtures would need noise)
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "."
+exclude = ["backend/tests/"]
+
+[[tool.mypy.overrides]]
+module = "backend.tests.*"
+ignore_errors = true
+
+# ---------------------------------------------------------------------------
+# Pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["backend/tests"]
+addopts = "--cov=backend --cov-report=term-missing --cov-fail-under=80"
+
+[tool.coverage.run]
+source = ["backend"]
+omit = ["backend/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

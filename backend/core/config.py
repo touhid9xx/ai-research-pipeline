@@ -1,0 +1,50 @@
+"""Twelve-factor configuration.
+
+All config comes from environment variables (``.env`` locally, real env vars
+in Docker/CI), is loaded exactly once via pydantic-settings, and is validated
+at startup so the process fails fast on missing/invalid values (rule 1-2).
+"""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings. Construct via ``get_settings()`` in production."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "ai-research-pipeline"
+    environment: Literal["development", "test", "production"] = "development"
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    metrics_enabled: bool = True
+
+    redis_url: str = "redis://localhost:6379/0"
+    celery_broker_url: str = "redis://localhost:6379/1"
+    kafka_bootstrap_servers: str = "localhost:9092"
+
+    # Comma-separated env value; use cors_origin_list for the parsed form.
+    cors_origins: str = "http://localhost:3000"
+
+    agent_model_version: str = "stub-0.1.0"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """Parse the comma-separated CORS_ORIGINS env value."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the process-wide settings singleton (loaded once)."""
+    return Settings()
