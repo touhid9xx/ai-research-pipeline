@@ -15,6 +15,7 @@ from backend.composition.lifespan import lifespan
 from backend.core.config import Settings
 from backend.core.logging import configure_logging
 from backend.interfaces.api.v1.routes_health import router as health_router
+from backend.interfaces.api.v1.routes_research import router as research_router
 from backend.interfaces.errors import register_exception_handlers
 from backend.interfaces.middleware.request_id import RequestIdMiddleware
 
@@ -55,6 +56,7 @@ def create_app(
 
     register_exception_handlers(app)
     app.include_router(health_router)
+    app.include_router(research_router)
 
     if resolved.metrics_enabled and not _instrumented:
         # Instrumentator registers collectors in the default registry, so it

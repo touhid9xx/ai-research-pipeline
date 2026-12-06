@@ -14,10 +14,14 @@ from backend.application.ports import (
     AgentRuntimePort,
     CachePort,
     EventBusPort,
+    EventStreamPort,
     TaskQueuePort,
     TaskStorePort,
 )
+from backend.application.use_cases.stream_events import StreamEventsUseCase
+from backend.application.use_cases.submit_research import SubmitResearchUseCase
 from backend.core.config import Settings
+from backend.domain.exceptions import EventStreamError
 
 if TYPE_CHECKING:
     from backend.composition.container import Container
@@ -58,3 +62,26 @@ def get_event_bus(request: Request) -> EventBusPort:
 def get_agent_runtime(request: Request) -> AgentRuntimePort:
     """Return the agent-runtime port from the container."""
     return get_container(request).agent_runtime
+
+
+def get_event_stream(request: Request) -> EventStreamPort:
+    """Return the inbound event-stream port (Kafka consumer) or 502."""
+    consumer = get_container(request).event_consumer
+    if consumer is None:
+        raise EventStreamError("event consumer is not configured")
+    return consumer
+
+
+def get_submit_research_use_case(request: Request) -> SubmitResearchUseCase:
+    """Assemble the submit use case from container ports + settings."""
+    container = get_container(request)
+    return SubmitResearchUseCase(
+        container.task_store,
+        container.task_queue,
+        model_version=container.settings.agent_model_version,
+    )
+
+
+def get_stream_events_use_case(request: Request) -> StreamEventsUseCase:
+    """Assemble the SSE stream use case from the container's consumer."""
+    return StreamEventsUseCase(get_event_stream(request))

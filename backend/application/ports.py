@@ -8,7 +8,7 @@ TaskQueuePort as the Kafka/Celery adapters land. Application code depends
 only on these interfaces — never on a concrete client.
 """
 
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from typing import Protocol, runtime_checkable
 
 from backend.domain.entities import ResearchTask
@@ -101,6 +101,27 @@ class EventBusPort(Protocol):
 
     async def aclose(self) -> None:
         """Flush and release the producer."""
+        ...
+
+
+@runtime_checkable
+class EventStreamPort(Protocol):
+    """Inbound event stream for one task (Kafka consumer in B3/B4).
+
+    Yields raw event mappings (deserialized Kafka payloads); the
+    stream_events use case validates them into AgentEvent entities.
+    """
+
+    def stream_events(self, *, task_id: str | None = None) -> AsyncIterator[Mapping[str, object]]:
+        """Yield event mappings, optionally filtered to one task."""
+        ...
+
+    async def ping(self) -> bool:
+        """Return True when the broker is reachable."""
+        ...
+
+    async def aclose(self) -> None:
+        """Close the underlying consumer."""
         ...
 
 

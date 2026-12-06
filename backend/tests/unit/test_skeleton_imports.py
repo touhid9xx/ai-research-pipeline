@@ -46,6 +46,7 @@ MODULES = [
     "backend.composition.container",
     "backend.composition.lifespan",
     "backend.composition.worker",
+    "backend.main",
 ]
 
 

@@ -70,7 +70,11 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
 - ✅ **FRONTEND-F3** — mocked submit mutation (`lib/api/mock-research.ts`):
   spinner → Zod-parsed fake task_id/status card, event-log placeholder,
   toasts. F4 swaps the mock transport for the real B4 API.
-- ⏳ BACKEND-B4 … FRONTEND-F6 — see the stage plan in the build prompt.
+- ✅ **BACKEND-B4** — `POST /api/v1/research` (202, idempotent),
+  `GET /api/v1/research/{task_id}`, SSE `GET .../events` (Kafka-backed,
+  heartbeats), Pydantic schemas; uvicorn entry `backend/main.py`
+  (`uvicorn backend.main:app --port 8000`).
+- ⏳ FRONTEND-F4 … BACKEND-B6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
@@ -87,9 +91,10 @@ Copy-Item .env.example .env
 docker compose up -d redis kafka prometheus grafana
 docker compose ps
 
-# API (separate PowerShell tab)
+# API (separate PowerShell tab) — backend/main.py exposes app = create_app()
 .\.venv\Scripts\Activate.ps1
-python -m uvicorn backend.composition.app_factory:create_app --factory --reload --host 127.0.0.1 --port 8000
+python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+# equivalent: python -m backend.main
 
 # checks (another tab)
 Invoke-RestMethod http://127.0.0.1:8000/healthz
@@ -104,7 +109,9 @@ pytest --cov=backend --cov-report=term-missing --cov-fail-under=80
 docker compose config --quiet
 ```
 
-Endpoints in B1: `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /docs`.
+Endpoints: `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /docs`,
+`POST /api/v1/research` (202 `{task_id}`), `GET /api/v1/research/{task_id}`,
+`GET /api/v1/research/{task_id}/events` (SSE).
 
 ## Frontend (FRONTEND-F1/F2)
 
