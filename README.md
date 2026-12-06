@@ -74,7 +74,10 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
   `GET /api/v1/research/{task_id}`, SSE `GET .../events` (Kafka-backed,
   heartbeats), Pydantic schemas; uvicorn entry `backend/main.py`
   (`uvicorn backend.main:app --port 8000`).
-- ⏳ FRONTEND-F4 … BACKEND-B6 — see the stage plan in the build prompt.
+- ✅ **FRONTEND-F4** — live submit: real `POST /api/v1/research` mutation
+  (mock transport deleted), Zod boundary validation, styled error state +
+  toasts carrying the backend `request_id`, empty-topic validation toast.
+- ⏳ BACKEND-B5 … FRONTEND-F6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 

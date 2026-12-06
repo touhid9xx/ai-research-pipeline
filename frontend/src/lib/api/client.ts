@@ -4,8 +4,12 @@ import {
   apiErrorEnvelopeSchema,
   healthResponseSchema,
   readyResponseSchema,
+  researchStatusSchema,
+  submitResearchResponseSchema,
   type HealthResponse,
   type ReadyResponse,
+  type ResearchStatusResponse,
+  type SubmitResearchResponse,
 } from "@/lib/api/schemas";
 
 /**
@@ -15,8 +19,8 @@ import {
  * - Every response is Zod-parsed at the boundary.
  * - Failures are normalized to ApiError carrying the backend error code and
  *   request_id, so UI toasts/states can show them (rule 35).
- * Research endpoints join in F3/F4 behind the same request() helper;
- * the SSE helper lands with the event stream in F5.
+ * Research endpoints (F4) ride the same request() helper; the SSE helper
+ * lands with the event stream in F5.
  */
 
 export function getApiBaseUrl(): string {
@@ -87,5 +91,22 @@ export const api = {
   },
   readyz(signal?: AbortSignal): Promise<ReadyResponse> {
     return request("/readyz", readyResponseSchema, { signal });
+  },
+  /** POST /api/v1/research -> 202 { task_id } (raw topic sent once, over TLS/localhost only in dev). */
+  submitResearch(topic: string, signal?: AbortSignal): Promise<SubmitResearchResponse> {
+    return request("/api/v1/research", submitResearchResponseSchema, {
+      method: "POST",
+      body: JSON.stringify({ topic }),
+      signal,
+    });
+  },
+  /** GET /api/v1/research/{task_id} -> task status projection. */
+  getResearchStatus(
+    taskId: string,
+    signal?: AbortSignal,
+  ): Promise<ResearchStatusResponse> {
+    return request(`/api/v1/research/${encodeURIComponent(taskId)}`, researchStatusSchema, {
+      signal,
+    });
   },
 };

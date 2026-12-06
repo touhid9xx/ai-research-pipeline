@@ -6,7 +6,7 @@ import { Eye, EyeOff, FlaskConical, Loader2, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { fetchResearchStatusMock, submitResearchMock } from "@/lib/api/mock-research";
+import { api, ApiError } from "@/lib/api/client";
 import type { ResearchStatusResponse } from "@/lib/api/schemas";
 import { EmptyReportState, ReportSkeleton } from "@/components/research/report-states";
 import { EventLogPlaceholder, TaskStatusCard } from "@/components/research/task-status-card";
@@ -23,13 +23,14 @@ import { cn } from "@/lib/utils";
 export const MAX_TOPIC_LENGTH = 2000;
 
 /**
- * Research panel (F2 shell + F3 mocked wiring).
+ * Research panel (F2 shell, F3 mock, F4 live).
  *
- * Submit runs a mocked TanStack mutation: submitResearchMock (fake 202
- * task_id) then fetchResearchStatusMock — the exact two-step shape F4
- * replaces with POST + GET polling against the real API. While pending:
- * spinner button + submitting status card. On success: task_id card +
- * event-log placeholder + success toast. The skeleton-preview toggle
+ * Submit runs a real TanStack mutation: POST /api/v1/research (202
+ * task_id) then GET the status projection for the card — polling until
+ * terminal arrives with the SSE wiring in F5. Empty topics get an
+ * immediate validation toast (the button stays clickable for that);
+ * API failures render the styled inline error + a toast, both carrying
+ * the backend request_id when present. The skeleton-preview toggle
  * still overrides the report area for layout review.
  */
 export function ResearchPanel() {
@@ -39,32 +40,48 @@ export function ResearchPanel() {
 
   const submitMutation = useMutation({
     mutationFn: async (topic: string): Promise<ResearchStatusResponse> => {
-      const { task_id } = await submitResearchMock(topic);
-      return fetchResearchStatusMock(task_id, topic);
+      const { task_id } = await api.submitResearch(topic);
+      return api.getResearchStatus(task_id);
     },
     retry: false,
   });
 
   const isTooLong = topicDraft.length > MAX_TOPIC_LENGTH;
   const hasDraft = topicDraft.trim().length > 0;
-  const canSubmit = hasDraft && !isTooLong && !submitMutation.isPending;
+  // Empty topics stay clickable so the validation toast can fire (F4
+  // verify); over-limit and in-flight states disable the button.
+  const canSubmit = !isTooLong && !submitMutation.isPending;
   const hasSubmitted = submitMutation.isPending || submitMutation.data !== undefined;
 
   function handleSubmit(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault();
     const topic = topicDraft.trim();
-    if (!topic || isTooLong || submitMutation.isPending) {
+    if (isTooLong || submitMutation.isPending) {
+      return;
+    }
+    if (!topic) {
+      toast.error("Enter a research topic first", {
+        description: "The topic is required (1–2000 characters).",
+      });
+      document.getElementById("research-topic")?.focus();
       return;
     }
     submitMutation.mutate(topic, {
       onSuccess: (task) => {
         toast.success("Research task queued", {
-          description: `task_id ${task.id} (mock — live API in F4)`,
+          description: `task_id ${task.id}`,
         });
       },
       onError: (error) => {
         toast.error("Submit failed", {
-          description: error instanceof Error ? error.message : undefined,
+          description:
+            error instanceof ApiError
+              ? error.requestId
+                ? `${error.message} (request_id: ${error.requestId})`
+                : error.message
+              : error instanceof Error
+                ? error.message
+                : undefined,
         });
       },
     });
@@ -78,7 +95,7 @@ export function ResearchPanel() {
   ) : submitMutation.isPending ? (
     "Submitting…"
   ) : submitMutation.data ? (
-    "Mock submitted"
+    "Submitted"
   ) : (
     "Empty state"
   );
@@ -92,12 +109,12 @@ export function ResearchPanel() {
               <FlaskConical className="size-5 text-primary" aria-hidden="true" />
               New research task
             </CardTitle>
-            <Badge variant="outline">Mock wiring · F3</Badge>
+            <Badge variant="outline">Live API · F4</Badge>
           </div>
           <CardDescription>
             Describe what you want to know — names, timeframe and trade-offs
-            sharpen the agents’ work. This stage submits to a mock; the live
-            API goes in with F4.
+            sharpen the agents’ work. Submits to POST /api/v1/research;
+            agent execution streams in with F5.
           </CardDescription>
         </CardHeader>
 
@@ -124,7 +141,7 @@ export function ResearchPanel() {
                   {isTooLong
                     ? `Topic is ${topicDraft.length - MAX_TOPIC_LENGTH} characters over the ${MAX_TOPIC_LENGTH} limit.`
                     : hasDraft
-                      ? "Ready — F3 submits to a mock that returns a fake task_id."
+                      ? "Ready — submits to the live API (POST /api/v1/research)."
                       : "Be specific — the agents work better with a sharp question."}
                 </p>
                 <p
@@ -141,10 +158,18 @@ export function ResearchPanel() {
 
             {submitMutation.isError && (
               <p role="alert" className="mt-3 text-sm text-destructive">
-                Mock submit failed
-                {submitMutation.error instanceof Error
+                Submit failed
+                {submitMutation.error instanceof ApiError
                   ? `: ${submitMutation.error.message}`
-                  : "."}{" "}
+                  : submitMutation.error instanceof Error
+                    ? `: ${submitMutation.error.message}`
+                    : "."}
+                {submitMutation.error instanceof ApiError && submitMutation.error.requestId ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    (request_id: {submitMutation.error.requestId})
+                  </span>
+                ) : null}{" "}
                 Try again.
               </p>
             )}
@@ -167,7 +192,7 @@ export function ResearchPanel() {
 
               <div className="flex items-center gap-3">
                 <span className="hidden text-xs text-muted-foreground sm:inline">
-                  Mocked in F3 — live in F4
+                  Live API · B4
                 </span>
                 <Button
                   type="submit"
@@ -175,12 +200,12 @@ export function ResearchPanel() {
                   disabled={!canSubmit}
                   title={
                     submitMutation.isPending
-                      ? "Submitting mock task…"
+                      ? "Submitting research task…"
                       : !hasDraft
                         ? "Enter a research topic first"
                         : isTooLong
                           ? "Topic exceeds the 2000 character limit"
-                          : "Submit mock research task"
+                          : "Submit research task"
                   }
                 >
                   {submitMutation.isPending ? (

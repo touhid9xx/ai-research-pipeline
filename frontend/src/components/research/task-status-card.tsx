@@ -18,10 +18,10 @@ const STATUS_BADGE_VARIANT: Record<
 };
 
 /**
- * Task status card (F3): submitting spinner while the (mock) mutation is
- * in flight, then the queued task's id/status/model from the Zod-parsed
- * response. F4 swaps the mock data source for GET /research/{task_id}
- * polling — this card's props stay the same.
+ * Task status card (F4): submitting spinner while the mutation is in
+ * flight, then the queued task's id/status/model from the Zod-parsed
+ * GET /research/{task_id} response. F5 adds refetch polling until
+ * terminal — this card's props stay the same.
  */
 export function TaskStatusCard({
   task,
@@ -54,7 +54,7 @@ export function TaskStatusCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <ShieldCheck className="size-4 text-success" aria-hidden="true" />
-          Task queued <span className="font-normal text-muted-foreground">(mock)</span>
+          Task queued
         </p>
         <Badge variant={STATUS_BADGE_VARIANT[task.status]} className="gap-1.5">
           <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
@@ -110,7 +110,7 @@ export function EventLogPlaceholder({
         {isSubmitting
           ? "Waiting for the first agent event…"
           : hasTask
-            ? "Mock submission complete — live agent events will stream here via SSE."
+            ? "Task queued — live agent events will stream here via SSE in F5."
             : "Events will appear here once a task is running."}
       </p>
 
