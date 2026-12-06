@@ -1,10 +1,15 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { Eye, EyeOff, FlaskConical, Loader2, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
+import { fetchResearchStatusMock, submitResearchMock } from "@/lib/api/mock-research";
+import type { ResearchStatusResponse } from "@/lib/api/schemas";
 import { EmptyReportState, ReportSkeleton } from "@/components/research/report-states";
+import { EventLogPlaceholder, TaskStatusCard } from "@/components/research/task-status-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,20 +23,65 @@ import { cn } from "@/lib/utils";
 export const MAX_TOPIC_LENGTH = 2000;
 
 /**
- * FRONTEND-F2 static research shell.
+ * Research panel (F2 shell + F3 mocked wiring).
  *
- * Glass topic card bound to the Zustand draft topic (hero sample chips set
- * it), live character counter + over-limit validation styling, a disabled
- * submit button (live wiring arrives in F4 — no API calls here), the empty
- * report state, and a skeleton-preview toggle for the loading layout.
+ * Submit runs a mocked TanStack mutation: submitResearchMock (fake 202
+ * task_id) then fetchResearchStatusMock — the exact two-step shape F4
+ * replaces with POST + GET polling against the real API. While pending:
+ * spinner button + submitting status card. On success: task_id card +
+ * event-log placeholder + success toast. The skeleton-preview toggle
+ * still overrides the report area for layout review.
  */
 export function ResearchPanel() {
   const topicDraft = useUiStore((s) => s.topicDraft);
   const setTopicDraft = useUiStore((s) => s.setTopicDraft);
   const [showSkeletonPreview, setShowSkeletonPreview] = useState(false);
 
+  const submitMutation = useMutation({
+    mutationFn: async (topic: string): Promise<ResearchStatusResponse> => {
+      const { task_id } = await submitResearchMock(topic);
+      return fetchResearchStatusMock(task_id, topic);
+    },
+    retry: false,
+  });
+
   const isTooLong = topicDraft.length > MAX_TOPIC_LENGTH;
   const hasDraft = topicDraft.trim().length > 0;
+  const canSubmit = hasDraft && !isTooLong && !submitMutation.isPending;
+  const hasSubmitted = submitMutation.isPending || submitMutation.data !== undefined;
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>): void {
+    e.preventDefault();
+    const topic = topicDraft.trim();
+    if (!topic || isTooLong || submitMutation.isPending) {
+      return;
+    }
+    submitMutation.mutate(topic, {
+      onSuccess: (task) => {
+        toast.success("Research task queued", {
+          description: `task_id ${task.id} (mock — live API in F4)`,
+        });
+      },
+      onError: (error) => {
+        toast.error("Submit failed", {
+          description: error instanceof Error ? error.message : undefined,
+        });
+      },
+    });
+  }
+
+  const reportBadge = showSkeletonPreview ? (
+    <>
+      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+      Loading preview
+    </>
+  ) : submitMutation.isPending ? (
+    "Submitting…"
+  ) : submitMutation.data ? (
+    "Mock submitted"
+  ) : (
+    "Empty state"
+  );
 
   return (
     <section id="research" aria-labelledby="research-heading" className="scroll-mt-24">
@@ -42,17 +92,17 @@ export function ResearchPanel() {
               <FlaskConical className="size-5 text-primary" aria-hidden="true" />
               New research task
             </CardTitle>
-            <Badge variant="outline">Static shell · F2</Badge>
+            <Badge variant="outline">Mock wiring · F3</Badge>
           </div>
           <CardDescription>
             Describe what you want to know — names, timeframe and trade-offs
-            sharpen the agents’ work. Live execution plugs in with the
-            backend routes and lights up here in F4.
+            sharpen the agents’ work. This stage submits to a mock; the live
+            API goes in with F4.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <form onSubmit={(e) => e.preventDefault()}>
+          <form onSubmit={handleSubmit}>
             <div className="space-y-2">
               <Label htmlFor="research-topic">Research topic</Label>
               <Textarea
@@ -74,7 +124,7 @@ export function ResearchPanel() {
                   {isTooLong
                     ? `Topic is ${topicDraft.length - MAX_TOPIC_LENGTH} characters over the ${MAX_TOPIC_LENGTH} limit.`
                     : hasDraft
-                      ? "Draft saved in UI state (Zustand). Live submit arrives in F4."
+                      ? "Ready — F3 submits to a mock that returns a fake task_id."
                       : "Be specific — the agents work better with a sharp question."}
                 </p>
                 <p
@@ -88,6 +138,16 @@ export function ResearchPanel() {
                 </p>
               </div>
             </div>
+
+            {submitMutation.isError && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                Mock submit failed
+                {submitMutation.error instanceof Error
+                  ? `: ${submitMutation.error.message}`
+                  : "."}{" "}
+                Try again.
+              </p>
+            )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <Button
@@ -107,17 +167,28 @@ export function ResearchPanel() {
 
               <div className="flex items-center gap-3">
                 <span className="hidden text-xs text-muted-foreground sm:inline">
-                  Submit goes live in F4
+                  Mocked in F3 — live in F4
                 </span>
                 <Button
                   type="submit"
                   size="lg"
-                  disabled
-                  aria-disabled="true"
-                  title="Live research wiring arrives in FRONTEND-F4"
+                  disabled={!canSubmit}
+                  title={
+                    submitMutation.isPending
+                      ? "Submitting mock task…"
+                      : !hasDraft
+                        ? "Enter a research topic first"
+                        : isTooLong
+                          ? "Topic exceeds the 2000 character limit"
+                          : "Submit mock research task"
+                  }
                 >
-                  <Sparkles aria-hidden="true" />
-                  Start research
+                  {submitMutation.isPending ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Sparkles aria-hidden="true" />
+                  )}
+                  {submitMutation.isPending ? "Submitting…" : "Start research"}
                 </Button>
               </div>
             </div>
@@ -129,14 +200,7 @@ export function ResearchPanel() {
                 Report
               </h3>
               <Badge variant="secondary" className="gap-1.5">
-                {showSkeletonPreview ? (
-                  <>
-                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                    Loading preview
-                  </>
-                ) : (
-                  "Empty state"
-                )}
+                {reportBadge}
               </Badge>
             </div>
 
@@ -150,6 +214,21 @@ export function ResearchPanel() {
                   transition={{ duration: 0.25 }}
                 >
                   <ReportSkeleton />
+                </motion.div>
+              ) : hasSubmitted ? (
+                <motion.div
+                  key="submitted"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.25 }}
+                  className="space-y-4"
+                >
+                  <TaskStatusCard task={submitMutation.data} isSubmitting={submitMutation.isPending} />
+                  <EventLogPlaceholder
+                    isSubmitting={submitMutation.isPending}
+                    hasTask={submitMutation.data !== undefined}
+                  />
                 </motion.div>
               ) : (
                 <motion.div

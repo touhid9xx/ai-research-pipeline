@@ -67,7 +67,10 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
   summarization/PII/HITL middleware, stub tools, deterministic stub model),
   Kafka `AIOProducer` event bus (retry+DLQ) + `AIOConsumer` stream,
   `run_agent` use case emitting started/step_completed/completed/failed.
-- ⏳ FRONTEND-F3 … BACKEND-B6 — see the stage plan in the build prompt.
+- ✅ **FRONTEND-F3** — mocked submit mutation (`lib/api/mock-research.ts`):
+  spinner → Zod-parsed fake task_id/status card, event-log placeholder,
+  toasts. F4 swaps the mock transport for the real B4 API.
+- ⏳ BACKEND-B4 … FRONTEND-F6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
