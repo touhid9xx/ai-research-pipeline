@@ -32,7 +32,9 @@ FORBIDDEN_DOMAIN = {
     "starlette",
 }
 
-FORBIDDEN_APPLICATION = FORBIDDEN_DOMAIN | {"prometheus_client"}
+# Application use cases are async orchestration (ports are async), so
+# asyncio.wait_for timeouts are legitimate there — unlike the pure domain.
+FORBIDDEN_APPLICATION = (FORBIDDEN_DOMAIN - {"asyncio"}) | {"prometheus_client"}
 
 
 def _source_files() -> list[Path]:
@@ -173,6 +175,10 @@ def test_only_composition_imports_infrastructure() -> None:
             continue
         for module, in_type_checking in _imports(path):
             if in_type_checking:
+                continue
+            # Intra-layer imports (e.g. kafka_consumer -> kafka_producer
+            # inside infrastructure/) are not cross-layer wiring.
+            if _backend_layer(module) == _layer_of(path):
                 continue
             assert _backend_layer(module) != "infrastructure", (
                 f"{path}: only composition/ may import infrastructure, found {module}"

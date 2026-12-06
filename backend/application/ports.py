@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
 from backend.domain.entities import ResearchTask
+from backend.domain.value_objects import AgentRole
 
 
 @runtime_checkable
@@ -105,12 +106,24 @@ class EventBusPort(Protocol):
 
 @runtime_checkable
 class AgentRuntimePort(Protocol):
-    """Agent execution boundary (LangChain create_agent in B3)."""
+    """Agent execution boundary (LangChain create_agent in B3).
+
+    ``run_step`` executes ONE agent role for a task and returns its
+    structured output as a plain mapping (domain/application never see
+    LangChain types). ``topic`` is the task's stored snippet — the
+    agent-visible topic text (raw topics are hashed at submit time).
+    """
 
     model_version: str
 
     async def ping(self) -> bool:
         """Return True when the agent runtime is available."""
+        ...
+
+    async def run_step(
+        self, *, task_id: str, agent_role: AgentRole, topic: str
+    ) -> Mapping[str, object]:
+        """Run one agent step; return structured output mapping."""
         ...
 
     async def aclose(self) -> None:

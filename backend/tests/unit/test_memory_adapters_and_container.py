@@ -14,6 +14,9 @@ from backend.application.ports import (
 from backend.composition.container import build_container
 from backend.core.config import Settings
 from backend.domain.entities import ResearchTask
+from backend.infrastructure.external.kafka_consumer import KafkaEventConsumer
+from backend.infrastructure.external.kafka_producer import KafkaEventBus
+from backend.infrastructure.external.langchain_runtime import LangChainAgentRuntime
 from backend.infrastructure.external.memory_adapters import (
     MemoryEventBus,
     MemoryTaskQueue,
@@ -95,10 +98,13 @@ async def test_build_container_wires_all_ports() -> None:
     settings = Settings(_env_file=None, environment="test")
     container = build_container(settings)
     assert container.settings is settings
-    # B2: Redis adapters wired by composition; clients are lazy (no connect).
+    # B2/B3: Redis + Kafka + LangChain adapters wired by composition;
+    # underlying clients are lazy (no broker/model connection at build).
     assert isinstance(container.cache, RedisCache)
     assert isinstance(container.task_store, RedisTaskStore)
-    assert isinstance(container.agent_runtime, StubAgentRuntime)
+    assert isinstance(container.event_bus, KafkaEventBus)
+    assert isinstance(container.agent_runtime, LangChainAgentRuntime)
+    assert isinstance(container.event_consumer, KafkaEventConsumer)
     await container.aclose()  # must not raise
 
 

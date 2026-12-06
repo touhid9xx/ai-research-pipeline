@@ -1,15 +1,17 @@
 """Composition root — SPE rule 2.
 
 ``build_container`` is the ONLY place concrete adapters (and their clients)
-are instantiated. BACKEND-B2 wires the Redis cache + task store; the queue,
-event bus and agent runtime remain in-memory stubs until B3 (Kafka/
-LangChain) and B5 (Celery) swap them behind the same ports — inside this
-function only.
+are instantiated. B2 wired Redis cache/task store; B3 wires the Kafka
+event bus/consumer and the LangChain agent runtime (deterministic stub
+model — swap for a provider model here when credentials exist). The task
+queue remains an in-memory stub until B5 (Celery) — inside this function
+only.
 """
 
 from dataclasses import dataclass
 from typing import cast
 
+from confluent_kafka.aio import AIOConsumer, AIOProducer
 from redis.asyncio import Redis
 
 from backend.application.ports import (
@@ -20,11 +22,13 @@ from backend.application.ports import (
     TaskStorePort,
 )
 from backend.core.config import Settings
-from backend.infrastructure.external.memory_adapters import (
-    MemoryEventBus,
-    MemoryTaskQueue,
-    StubAgentRuntime,
+from backend.infrastructure.external.kafka_consumer import KafkaEventConsumer
+from backend.infrastructure.external.kafka_producer import KafkaEventBus
+from backend.infrastructure.external.langchain_runtime import (
+    LangChainAgentRuntime,
+    build_stub_model,
 )
+from backend.infrastructure.external.memory_adapters import MemoryTaskQueue
 from backend.infrastructure.repositories.redis_cache import RedisCache
 from backend.infrastructure.repositories.redis_task_store import RedisTaskStore
 
@@ -41,6 +45,7 @@ class Container:
     task_queue: TaskQueuePort
     event_bus: EventBusPort
     agent_runtime: AgentRuntimePort
+    event_consumer: KafkaEventConsumer | None = None
 
     async def aclose(self) -> None:
         """Dispose every adapter that supports it (flush/close on shutdown)."""
@@ -54,6 +59,8 @@ class Container:
             aclose = getattr(port, "aclose", None)
             if aclose is not None:
                 await aclose()
+        if self.event_consumer is not None:
+            await self.event_consumer.aclose()
 
 
 def _redis_client(redis_url: str) -> Redis:
@@ -72,11 +79,37 @@ def _redis_client(redis_url: str) -> Redis:
 
 def build_container(settings: Settings) -> Container:
     """Build the full object graph. The single wiring point for the app."""
+    producer = AIOProducer(
+        {
+            "bootstrap.servers": settings.kafka_bootstrap_servers,
+            "client.id": "rp-event-producer",
+            "enable.idempotence": True,
+            "message.timeout.ms": 5000,
+            "socket.timeout.ms": 5000,
+        }
+    )
+    consumer = AIOConsumer(
+        {
+            "bootstrap.servers": settings.kafka_bootstrap_servers,
+            "client.id": "rp-event-consumer",
+            "group.id": settings.kafka_consumer_group_id,
+            "auto.offset.reset": "earliest",
+            "session.timeout.ms": 10000,
+            "socket.timeout.ms": 5000,
+        }
+    )
     return Container(
         settings=settings,
         cache=RedisCache(_redis_client(settings.redis_url)),
         task_store=RedisTaskStore(_redis_client(settings.redis_url)),
         task_queue=MemoryTaskQueue(),
-        event_bus=MemoryEventBus(),
-        agent_runtime=StubAgentRuntime(),
+        event_bus=KafkaEventBus(
+            producer,
+            topic=settings.kafka_events_topic,
+            dlq_topic=settings.kafka_events_dlq_topic,
+        ),
+        agent_runtime=LangChainAgentRuntime(
+            build_stub_model(), model_version=settings.agent_model_version
+        ),
+        event_consumer=KafkaEventConsumer(consumer, topic=settings.kafka_events_topic),
     )

@@ -6,6 +6,8 @@ same ports. Only composition/ may instantiate them.
 
 from collections.abc import Mapping
 
+from backend.domain.value_objects import AgentRole
+
 
 class MemoryTaskQueue:
     """List-backed TaskQueuePort. The job id is the task id (idempotency)."""
@@ -41,12 +43,21 @@ class MemoryEventBus:
 
 
 class StubAgentRuntime:
-    """AgentRuntimePort stub until the LangChain runtime lands in B3."""
+    """AgentRuntimePort stub for tests/health checks (real runtime: B3)."""
 
     model_version = "stub-0.1.0"
 
     async def ping(self) -> bool:
         return True
+
+    async def run_step(
+        self, *, task_id: str, agent_role: AgentRole, topic: str
+    ) -> dict[str, object]:
+        return {
+            "agent_role": agent_role.value,
+            "model_version": self.model_version,
+            "summary": f"Stub {agent_role.value} step for task {task_id}",
+        }
 
     async def aclose(self) -> None:
         return None

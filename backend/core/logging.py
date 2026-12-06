@@ -69,6 +69,16 @@ def reset_request_id(token: Token[str | None]) -> None:
     _request_id_ctx.reset(token)
 
 
+def current_request_id() -> str | None:
+    """Return the request_id bound to the current context, if any."""
+    return _request_id_ctx.get()
+
+
+def current_task_id() -> str | None:
+    """Return the task_id bound to the current context, if any."""
+    return _task_id_ctx.get()
+
+
 def set_task_id(task_id: str | None) -> Token[str | None]:
     """Bind a task_id to the current context; reset with the token."""
     return _task_id_ctx.set(task_id)

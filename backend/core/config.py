@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     celery_broker_url: str = "redis://localhost:6379/1"
     kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_events_topic: str = "rp.agent.events"
+    kafka_events_dlq_topic: str = "rp.agent.events.dlq"
+    kafka_consumer_group_id: str = "rp-sse-consumer"
+
+    agent_step_timeout_seconds: int = Field(default=120, gt=0)
 
     # Comma-separated env value; use cors_origin_list for the parsed form.
     cors_origins: str = "http://localhost:3000"

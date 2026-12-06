@@ -63,7 +63,11 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
 - ✅ **FRONTEND-F2** — static research shell: glass topic card (Zustand
   draft, 2000-char counter), disabled submit, empty report state,
   skeleton-preview toggle. No API wiring yet (F3 mocks it, F4 goes live).
-- ⏳ BACKEND-B3 … FRONTEND-F6 — see the stage plan in the build prompt.
+- ✅ **BACKEND-B3** — LangChain 1.0 runtime (`create_agent` per role,
+  summarization/PII/HITL middleware, stub tools, deterministic stub model),
+  Kafka `AIOProducer` event bus (retry+DLQ) + `AIOConsumer` stream,
+  `run_agent` use case emitting started/step_completed/completed/failed.
+- ⏳ FRONTEND-F3 … BACKEND-B6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
