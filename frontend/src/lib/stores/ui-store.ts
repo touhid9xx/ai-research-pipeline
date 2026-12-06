@@ -4,9 +4,9 @@ import { create } from "zustand";
  * Zustand UI store (Frontend stack: "UI state only").
  *
  * Server state belongs to TanStack Query; this store holds ephemeral
- * client-side UI state. F1 uses the topic draft (sample-topic chips set it,
- * the F2 research shell binds its textarea to it). No persistence middleware:
- * a page reload intentionally starts clean.
+ * client-side UI state. The topic draft is set by the hero sample-topic
+ * chips and bound to the F2 research panel textarea. No persistence
+ * middleware: a page reload intentionally starts clean.
  */
 interface UiState {
   topicDraft: string;

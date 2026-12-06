@@ -21,7 +21,7 @@ export function SiteHeader() {
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="secondary" className="hidden sm:inline-flex">
-            Backend B1 · Frontend F1
+            Backend B2 · Frontend F2
           </Badge>
           <ThemeToggle />
         </div>

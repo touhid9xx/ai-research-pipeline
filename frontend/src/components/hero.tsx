@@ -1,21 +1,20 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   FileSearch,
   HeartPulse,
   Loader2,
-  PencilLine,
   ScanText,
   ShieldCheck,
   Sparkles,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { ResearchPanel } from "@/components/research/research-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,16 +70,14 @@ const AGENTS: AgentPreview[] = [
 ];
 
 /**
- * F1 hero: vibrant gradient headline, glass backend-status card wired to
- * the real B1 API through TanStack Query + the typed client, sample-topic
- * chips driving the Zustand UI store, and the four agent preview cards.
- * The research form itself arrives in F2.
+ * Hero: vibrant gradient headline, sample-topic chips feeding the Zustand
+ * draft, the F2 static research panel, a glass backend-status card wired
+ * to the real API through TanStack Query + the typed client, and the four
+ * agent preview cards.
  */
 export function Hero() {
   const [healthRequested, setHealthRequested] = useState(false);
-  const topicDraft = useUiStore((s) => s.topicDraft);
   const setTopicDraft = useUiStore((s) => s.setTopicDraft);
-  const clearTopicDraft = useUiStore((s) => s.clearTopicDraft);
 
   const health = useQuery({
     queryKey: healthKeys.status(),
@@ -149,9 +146,11 @@ export function Hero() {
         </p>
 
         <div className="mt-8 flex flex-col flex-wrap items-center justify-center gap-3">
-          <Button size="lg" disabled aria-disabled="true" title="Research runs from stage F2">
-            <Sparkles aria-hidden="true" />
-            Start researching
+          <Button size="lg" asChild>
+            <a href="#research">
+              <Sparkles aria-hidden="true" />
+              Start researching
+            </a>
           </Button>
           <Button size="lg" variant="outline" asChild>
             <a href="#api-status">
@@ -161,7 +160,7 @@ export function Hero() {
           </Button>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">
-          The research form plugs in next stage — the API plumbing is live now.
+          The research shell is live below — agent execution wires up next.
         </p>
       </motion.div>
 
@@ -181,7 +180,8 @@ export function Hero() {
               type="button"
               onClick={() => {
                 setTopicDraft(topic);
-                toast.info("Draft saved to UI state", { description: topic });
+                toast.info("Draft loaded into the research panel", { description: topic });
+                document.getElementById("research-topic")?.focus();
               }}
               className={cn(
                 "rounded-full border border-border bg-card/70 px-3.5 py-1.5 text-sm shadow-sm backdrop-blur",
@@ -193,34 +193,15 @@ export function Hero() {
           ))}
         </div>
 
-        <AnimatePresence>
-          {topicDraft && (
-            <motion.div
-              key="draft"
-              initial={{ opacity: 0, y: 8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              transition={{ duration: 0.25 }}
-              className="glass mx-auto mt-4 flex max-w-xl items-center gap-2 rounded-full py-2 pl-4 pr-2 text-left"
-              role="status"
-            >
-              <PencilLine className="size-4 shrink-0 text-primary" aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate text-sm">
-                Draft: <span className="font-medium">{topicDraft}</span>
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 shrink-0"
-                aria-label="Clear draft topic"
-                title="Clear draft topic"
-                onClick={clearTopicDraft}
-              >
-                <X aria-hidden="true" />
-              </Button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      </motion.div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.55, delay: 0.18, ease: "easeOut" }}
+        className="mt-10"
+      >
+        <ResearchPanel />
       </motion.div>
 
       <motion.div

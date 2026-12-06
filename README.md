@@ -60,7 +60,10 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
   `TaskStorePort`, `submit_research` use case (idempotent by topic hash),
   Redis cache + task-store adapters wired in `composition/container.py`
   (queue/event-bus/agent-runtime still in-memory stubs until B3/B5).
-- ⏳ FRONTEND-F2 … BACKEND-B6 — see the stage plan in the build prompt.
+- ✅ **FRONTEND-F2** — static research shell: glass topic card (Zustand
+  draft, 2000-char counter), disabled submit, empty report state,
+  skeleton-preview toggle. No API wiring yet (F3 mocks it, F4 goes live).
+- ⏳ BACKEND-B3 … FRONTEND-F6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
@@ -96,7 +99,7 @@ docker compose config --quiet
 
 Endpoints in B1: `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /docs`.
 
-## Frontend (FRONTEND-F1)
+## Frontend (FRONTEND-F1/F2)
 
 Next.js 15 (App Router, TS strict) in `frontend/`: Tailwind v4 CSS-first
 design tokens (CSS vars only — indigo/violet primary, emerald/amber/rose
@@ -123,7 +126,11 @@ npm run build
 F1 page checks: vibrant gradient hero renders, theme toggle switches
 light/dark, “Ping API” hits the real B1 `/healthz` (success toast or a
 styled error with `request_id`), sample-topic chips set the Zustand draft.
-The research form + streaming report arrive in F2.
+F2 adds the static research shell (`src/components/research/`): glass
+topic card bound to the Zustand draft with a 2000-character counter
+(mirroring the B2 domain limit), disabled submit, empty report state and
+a skeleton-preview toggle. F3 wires a mocked TanStack mutation; F4 goes
+live against `POST /api/v1/research`.
 
 Environment: see `.env.example`. Company config only via env vars, validated
 at startup (fail-fast). Never commit `.env`.

@@ -2,9 +2,9 @@ import { Hero } from "@/components/hero";
 import { SiteHeader } from "@/components/site-header";
 
 /**
- * FRONTEND-F1 home page: vibrant hero over animated gradient blobs, glass
- * header, live backend-status card. The research shell (topic form +
- * streaming report) arrives in F2.
+ * Home page: vibrant hero over animated gradient blobs, glass header,
+ * F2 static research shell (topic card + empty/skeleton report states),
+ * live backend-status card. Backend wiring for research lands in F4.
  */
 export default function HomePage() {
   return (
