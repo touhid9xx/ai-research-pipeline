@@ -55,7 +55,8 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
 - ✅ **BACKEND-B1** — skeleton, Docker infra, config/logging, SPE
   (factory/container/lifespan/deps), `/healthz` + `/readyz`, Prometheus,
   CI, architecture tests. This README section.
-- ⏳ FRONTEND-F1 … BACKEND-B6 — see the stage plan in the build prompt.
+- ✅ **FRONTEND-F1** — Next.js 15 app in `frontend/` (see Frontend section).
+- ⏳ FRONTEND-F2 … BACKEND-B6 — see the stage plan in the build prompt.
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
@@ -90,6 +91,35 @@ docker compose config --quiet
 ```
 
 Endpoints in B1: `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /docs`.
+
+## Frontend (FRONTEND-F1)
+
+Next.js 15 (App Router, TS strict) in `frontend/`: Tailwind v4 CSS-first
+design tokens (CSS vars only — indigo/violet primary, emerald/amber/rose
+semantics, rich light/dark), shadcn/ui-style components (`components.json`,
+`src/components/ui/`), `next-themes`, TanStack Query v5 provider, sonner
+toasts, Framer Motion entrance/hover animation, Zustand UI store
+(`src/lib/stores/ui-store.ts`, topic draft), typed API client
+(`src/lib/api/client.ts` — `NEXT_PUBLIC_API_BASE_URL`, Zod boundary schemas,
+normalized `ApiError` with backend `request_id`) and a query-key factory
+(`src/lib/query-keys.ts`).
+
+```powershell
+# one-time
+cd frontend
+Copy-Item .env.example .env.local
+npm install
+
+# dev (separate tab; backend API tab from the backend section above)
+npm run dev            # http://localhost:3000
+npm run typecheck
+npm run build
+```
+
+F1 page checks: vibrant gradient hero renders, theme toggle switches
+light/dark, “Ping API” hits the real B1 `/healthz` (success toast or a
+styled error with `request_id`), sample-topic chips set the Zustand draft.
+The research form + streaming report arrive in F2.
 
 Environment: see `.env.example`. Company config only via env vars, validated
 at startup (fail-fast). Never commit `.env`.

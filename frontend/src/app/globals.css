@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ---------------------------------------------------------------------------
+   Design tokens (Frontend-F1)
+   Colors live ONLY here as CSS variables; components consume semantic
+   Tailwind tokens (bg-primary, text-success, ...) — never raw hex/oklch.
+   Palette: indigo/violet primary, emerald success, amber processing,
+   rose error. Rich light + dark themes.
+--------------------------------------------------------------------------- */
+:root {
+  --radius: 0.75rem;
+
+  --background: oklch(0.99 0.006 282);
+  --foreground: oklch(0.21 0.032 272);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.032 272);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.032 272);
+
+  --primary: oklch(0.54 0.245 275);
+  --primary-foreground: oklch(0.99 0.004 282);
+
+  --secondary: oklch(0.96 0.018 275);
+  --secondary-foreground: oklch(0.3 0.05 272);
+
+  --muted: oklch(0.96 0.012 275);
+  --muted-foreground: oklch(0.54 0.028 272);
+
+  --accent: oklch(0.95 0.035 172);
+  --accent-foreground: oklch(0.26 0.06 180);
+
+  --destructive: oklch(0.58 0.225 16);
+  --destructive-foreground: oklch(0.99 0.004 282);
+
+  --success: oklch(0.63 0.175 162);
+  --success-foreground: oklch(0.99 0.004 282);
+  --warning: oklch(0.72 0.17 82);
+  --warning-foreground: oklch(0.3 0.06 82);
+  --error: oklch(0.58 0.225 16);
+
+  --border: oklch(0.91 0.012 275);
+  --input: oklch(0.91 0.012 275);
+  --ring: oklch(0.6 0.23 275);
+
+  --chart-1: oklch(0.58 0.24 272);
+  --chart-2: oklch(0.62 0.2 240);
+  --chart-3: oklch(0.65 0.17 162);
+  --chart-4: oklch(0.74 0.18 84);
+  --chart-5: oklch(0.62 0.23 16);
+
+  --sidebar: oklch(0.985 0.004 282);
+  --sidebar-foreground: oklch(0.21 0.032 272);
+  --sidebar-primary: oklch(0.54 0.245 275);
+  --sidebar-primary-foreground: oklch(0.99 0.004 282);
+  --sidebar-accent: oklch(0.96 0.018 275);
+  --sidebar-accent-foreground: oklch(0.3 0.05 272);
+  --sidebar-border: oklch(0.91 0.012 275);
+  --sidebar-ring: oklch(0.6 0.23 275);
+}
+
+.dark {
+  --background: oklch(0.155 0.032 278);
+  --foreground: oklch(0.96 0.008 282);
+
+  --card: oklch(0.205 0.038 278);
+  --card-foreground: oklch(0.96 0.008 282);
+
+  --popover: oklch(0.205 0.038 278);
+  --popover-foreground: oklch(0.96 0.008 282);
+
+  --primary: oklch(0.69 0.21 275);
+  --primary-foreground: oklch(0.17 0.05 275);
+
+  --secondary: oklch(0.27 0.045 275);
+  --secondary-foreground: oklch(0.96 0.008 282);
+
+  --muted: oklch(0.27 0.04 275);
+  --muted-foreground: oklch(0.74 0.025 275);
+
+  --accent: oklch(0.3 0.07 175);
+  --accent-foreground: oklch(0.95 0.02 175);
+
+  --destructive: oklch(0.68 0.2 16);
+  --destructive-foreground: oklch(0.99 0.004 282);
+
+  --success: oklch(0.72 0.17 162);
+  --success-foreground: oklch(0.17 0.05 175);
+  --warning: oklch(0.82 0.16 84);
+  --warning-foreground: oklch(0.24 0.05 84);
+  --error: oklch(0.68 0.2 16);
+
+  --border: oklch(0.32 0.04 275);
+  --input: oklch(0.32 0.04 275);
+  --ring: oklch(0.72 0.2 275);
+
+  --chart-1: oklch(0.72 0.21 275);
+  --chart-2: oklch(0.72 0.18 238);
+  --chart-3: oklch(0.74 0.17 162);
+  --chart-4: oklch(0.82 0.16 86);
+  --chart-5: oklch(0.7 0.2 16);
+
+  --sidebar: oklch(0.19 0.035 278);
+  --sidebar-foreground: oklch(0.96 0.008 282);
+  --sidebar-primary: oklch(0.69 0.21 275);
+  --sidebar-primary-foreground: oklch(0.17 0.05 275);
+  --sidebar-accent: oklch(0.27 0.045 275);
+  --sidebar-accent-foreground: oklch(0.96 0.008 282);
+  --sidebar-border: oklch(0.32 0.04 275);
+  --sidebar-ring: oklch(0.72 0.2 275);
+}
+
+/* Map CSS variables onto Tailwind v4 theme tokens (shadcn convention). */
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: var(--font-inter), ui-sans-system, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-error: var(--error);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --animate-gradient-pan: gradient-pan 7s ease-in-out infinite alternate;
+  --animate-float-slow: float-slow 9s ease-in-out infinite alternate;
+
+  @keyframes gradient-pan {
+    from {
+      background-position: 0% 50%;
+    }
+    to {
+      background-position: 100% 50%;
+    }
+  }
+
+  @keyframes float-slow {
+    from {
+      transform: translateY(0) scale(1);
+    }
+    to {
+      transform: translateY(-18px) scale(1.06);
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+@layer components {
+  /* Glassmorphism surface (design rule 3) — color comes from tokens only. */
+  .glass {
+    background-color: color-mix(in srgb, var(--card) 68%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+    border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    box-shadow: 0 18px 45px -18px color-mix(in srgb, var(--foreground) 28%, transparent);
+  }
+
+  /* Bold gradient-clipped display text (design rule 6), animated shift. */
+  .text-gradient {
+    background-image: linear-gradient(
+      100deg,
+      var(--chart-1),
+      var(--chart-2) 42%,
+      var(--chart-3) 78%,
+      var(--chart-1)
+    );
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: gradient-pan 7s ease-in-out infinite alternate;
+  }
+
+  /* Multi-stop hero/card gradient fill (design rule 2). */
+  .bg-hero-gradient {
+    background-image: linear-gradient(
+      120deg,
+      var(--chart-1),
+      var(--chart-2) 45%,
+      var(--chart-3) 90%
+    );
+    background-size: 200% 200%;
+    animation: gradient-pan 9s ease-in-out infinite alternate;
+  }
+}
