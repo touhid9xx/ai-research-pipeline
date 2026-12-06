@@ -89,7 +89,9 @@ docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
 - ✅ **BACKEND-B6** — full Compose stack (api + worker + redis + kafka +
   prometheus + grafana) via `backend/Dockerfile`; OpenAPI tags/responses
   polished; `/health` hidden alias of `/healthz`. Frontend still host-run.
-- ⏳ FRONTEND-F6 — final polish — see the stage plan in the build prompt.
+- ✅ **FRONTEND-F6** — error boundaries (`app/error.tsx` +
+  `global-error.tsx`, probe-verified), micro-interaction + reduced-motion
+  + responsive audit pass, `frontend/README.md`. **All stages complete.**
 
 ## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
 
@@ -140,7 +142,7 @@ Endpoints: `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /docs`,
 `POST /api/v1/research` (202 `{task_id}`), `GET /api/v1/research/{task_id}`,
 `GET /api/v1/research/{task_id}/events` (SSE).
 
-## Frontend (FRONTEND-F1/F2)
+## Frontend (FRONTEND-F1…F6 — complete)
 
 Next.js 15 (App Router, TS strict) in `frontend/`: Tailwind v4 CSS-first
 design tokens (CSS vars only — indigo/violet primary, emerald/amber/rose
@@ -164,14 +166,13 @@ npm run typecheck
 npm run build
 ```
 
-F1 page checks: vibrant gradient hero renders, theme toggle switches
-light/dark, “Ping API” hits the real B1 `/healthz` (success toast or a
-styled error with `request_id`), sample-topic chips set the Zustand draft.
-F2 adds the static research shell (`src/components/research/`): glass
-topic card bound to the Zustand draft with a 2000-character counter
-(mirroring the B2 domain limit), disabled submit, empty report state and
-a skeleton-preview toggle. F3 wires a mocked TanStack mutation; F4 goes
-live against `POST /api/v1/research`.
+Full flow (F1–F6): vibrant hero + theme toggle + live API health ping;
+glass topic card (Zustand draft, 2000-char counter) → real
+`POST /api/v1/research` → status polling every 2s until terminal →
+live SSE agent-event log → completion/failure verdict with retry.
+Error boundaries (`app/error.tsx`, `app/global-error.tsx`) catch render
+errors with reset/home recovery; reduced-motion is honored throughout.
+See `frontend/README.md` for the frontend architecture and file map.
 
 Environment: see `.env.example`. Company config only via env vars, validated
 at startup (fail-fast). Never commit `.env`.

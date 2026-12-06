@@ -229,6 +229,14 @@
     animation: gradient-pan 7s ease-in-out infinite alternate;
   }
 
+  /* F6 reduced-motion audit: stop gradient pan animations on request. */
+  @media (prefers-reduced-motion: reduce) {
+    .text-gradient,
+    .bg-hero-gradient {
+      animation: none;
+    }
+  }
+
   /* Multi-stop hero/card gradient fill (design rule 2). */
   .bg-hero-gradient {
     background-image: linear-gradient(

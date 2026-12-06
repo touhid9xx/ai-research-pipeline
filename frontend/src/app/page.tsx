@@ -11,9 +11,9 @@ export default function HomePage() {
     <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
       {/* Animated ambient gradient blobs (color from tokens only) */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="animate-float-slow absolute -top-36 left-1/2 size-96 -translate-x-1/2 rounded-full bg-primary/25 blur-3xl" />
-        <div className="animate-float-slow absolute -right-32 top-64 size-80 rounded-full bg-chart-3/20 blur-3xl" />
-        <div className="animate-float-slow absolute -left-36 bottom-0 size-80 rounded-full bg-chart-2/20 blur-3xl" />
+        <div className="motion-safe:animate-float-slow absolute -top-36 left-1/2 size-96 -translate-x-1/2 rounded-full bg-primary/25 blur-3xl" />
+        <div className="motion-safe:animate-float-slow absolute -right-32 top-64 size-80 rounded-full bg-chart-3/20 blur-3xl" />
+        <div className="motion-safe:animate-float-slow absolute -left-36 bottom-0 size-80 rounded-full bg-chart-2/20 blur-3xl" />
       </div>
 
       <div className="relative">

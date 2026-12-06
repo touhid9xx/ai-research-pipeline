@@ -1,6 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "framer-motion";
 import { ThemeProvider, useTheme } from "next-themes";
 import { useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
@@ -40,8 +41,11 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
-        {children}
-        <ThemedToaster />
+        {/* F6 audit: honor prefers-reduced-motion across all Framer Motion. */}
+        <MotionConfig reducedMotion="user">
+          {children}
+          <ThemedToaster />
+        </MotionConfig>
       </QueryClientProvider>
     </ThemeProvider>
   );

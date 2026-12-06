@@ -207,8 +207,10 @@ export function AgentEventLog({
                   aria-hidden="true"
                 />
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="text-sm font-medium">{event.agent_role}</span>
-                <span className="font-mono text-xs text-muted-foreground">{event.event_type}</span>
+                <span className="shrink-0 text-sm font-medium">{event.agent_role}</span>
+                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                  {event.event_type}
+                </span>
                 <time className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
                   {new Date(event.emitted_at).toLocaleTimeString()}
                 </time>
