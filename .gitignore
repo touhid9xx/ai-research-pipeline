@@ -14,5 +14,6 @@ htmlcov/
 artifacts/
 node_modules/
 .next/
+*.tsbuildinfo
 dist/
 .DS_Store

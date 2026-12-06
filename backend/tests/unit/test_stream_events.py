@@ -13,6 +13,7 @@ class FakeEventStream:
     def __init__(self, events: list[Mapping[str, object]]) -> None:
         self.events = events
         self.requested_task_id: str | None = None
+        self.closed = False
 
     async def stream_events(
         self, *, task_id: str | None = None
@@ -25,7 +26,7 @@ class FakeEventStream:
         return True
 
     async def aclose(self) -> None:
-        return None
+        self.closed = True
 
 
 def _event(task_id: str, event_type: EventType) -> dict[str, object]:
@@ -42,6 +43,8 @@ async def test_stream_events_yields_validated_agent_events() -> None:
     assert [e.event_type for e in events] == [EventType.STARTED, EventType.STEP_COMPLETED]
     assert all(isinstance(e, AgentEvent) for e in events)
     assert port.requested_task_id == "t-1"
+    # Per-connection consumer is closed when the stream ends.
+    assert port.closed is True
 
 
 async def test_stream_events_skips_malformed_payloads() -> None:

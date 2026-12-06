@@ -3,24 +3,19 @@ import type { z } from "zod";
 import {
   apiErrorEnvelopeSchema,
   healthResponseSchema,
-  readyResponseSchema,
   researchStatusSchema,
   submitResearchResponseSchema,
   type HealthResponse,
-  type ReadyResponse,
   type ResearchStatusResponse,
   type SubmitResearchResponse,
 } from "@/lib/api/schemas";
 
 /**
- * Typed API client (Frontend rule 33).
- *
+ * Typed API client:
  * - Base URL from NEXT_PUBLIC_API_BASE_URL (never hardcoded per-call).
  * - Every response is Zod-parsed at the boundary.
  * - Failures are normalized to ApiError carrying the backend error code and
- *   request_id, so UI toasts/states can show them (rule 35).
- * Research endpoints (F4) ride the same request() helper; the SSE helper
- * lands with the event stream in F5.
+ *   request_id, so UI toasts/states can show them.
  */
 
 export function getApiBaseUrl(): string {
@@ -40,6 +35,14 @@ export class ApiError extends Error {
     this.status = status;
     this.requestId = requestId;
   }
+}
+
+/** One-line rendering of any error for toasts/alerts, including request_id when present. */
+export function formatApiError(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.requestId ? `${error.message} (request_id: ${error.requestId})` : error.message;
+  }
+  return error instanceof Error ? error.message : "Something went wrong.";
 }
 
 async function request<T>(
@@ -89,10 +92,7 @@ export const api = {
   healthz(signal?: AbortSignal): Promise<HealthResponse> {
     return request("/healthz", healthResponseSchema, { signal });
   },
-  readyz(signal?: AbortSignal): Promise<ReadyResponse> {
-    return request("/readyz", readyResponseSchema, { signal });
-  },
-  /** POST /api/v1/research -> 202 { task_id } (raw topic sent once, over TLS/localhost only in dev). */
+  /** POST /api/v1/research -> 202 { task_id } */
   submitResearch(topic: string, signal?: AbortSignal): Promise<SubmitResearchResponse> {
     return request("/api/v1/research", submitResearchResponseSchema, {
       method: "POST",

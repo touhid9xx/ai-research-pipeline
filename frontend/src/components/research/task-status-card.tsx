@@ -25,8 +25,7 @@ const STATUS_BADGE_VARIANT: Record<
 
 /**
  * Task status card: submitting spinner while the mutation is in flight,
- * then the task's id/status/model from the Zod-parsed status response
- * (polled by the panel until terminal in F5).
+ * then the task's id/status/model from the Zod-parsed status response.
  */
 export function TaskStatusCard({
   task,

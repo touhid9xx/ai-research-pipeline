@@ -8,7 +8,7 @@ import { AGENT_EVENT_TYPES, agentEventSchema, type AgentEventPayload } from "@/l
 export type AgentEventConnectionState = "idle" | "connecting" | "open" | "closed";
 
 /**
- * Live agent-event stream (F5): opens an EventSource on
+ * Live agent-event stream: opens an EventSource on
  * GET /api/v1/research/{task_id}/events, Zod-parses each frame, dedupes
  * by event id (reconnect replays are expected), and exposes connection
  * state + manual reconnect. Browser EventSource auto-reconnects while
@@ -21,6 +21,14 @@ export function useAgentEvents(taskId: string | null, enabled: boolean) {
     useState<AgentEventConnectionState>("idle");
   const [attempt, setAttempt] = useState(0);
   const seenIds = useRef<Set<string>>(new Set());
+
+  // Reset the log when a new task is submitted (events are per-task).
+  const [trackedTaskId, setTrackedTaskId] = useState(taskId);
+  if (taskId !== trackedTaskId) {
+    setTrackedTaskId(taskId);
+    setEvents([]);
+    seenIds.current.clear();
+  }
 
   useEffect(() => {
     if (!taskId || !enabled) {

@@ -14,7 +14,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Agentic Research Pipeline",
   description:
-    "Multi-agent autonomous research platform — Search, Extract, Validate, Synthesize agents streaming a cited report.",
+    "Multi-agent research pipeline: Search, Extract, Validate and Synthesize agents run on the backend and stream their progress to this page.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

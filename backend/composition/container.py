@@ -2,12 +2,14 @@
 
 ``build_container`` is the ONLY place concrete adapters (and their clients)
 are instantiated. B2 wired Redis cache/task store; B3 wires the Kafka
-event bus/consumer and the LangChain agent runtime (deterministic stub
-model — swap for a provider model here when credentials exist). B5 wires
+event bus/consumer and the LangChain agent runtime (stub model by
+default; LLM_PROVIDER=ollama selects a local Ollama model). B5 wires
 the Celery task queue (dispatch only; execution lives in
 composition/worker.py) — inside this function only.
 """
 
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
@@ -20,6 +22,7 @@ from backend.application.ports import (
     AgentRuntimePort,
     CachePort,
     EventBusPort,
+    EventStreamPort,
     TaskQueuePort,
     TaskStorePort,
 )
@@ -30,7 +33,7 @@ from backend.infrastructure.external.kafka_consumer import KafkaEventConsumer
 from backend.infrastructure.external.kafka_producer import KafkaEventBus
 from backend.infrastructure.external.langchain_runtime import (
     LangChainAgentRuntime,
-    build_stub_model,
+    build_model,
 )
 from backend.infrastructure.repositories.redis_cache import RedisCache
 from backend.infrastructure.repositories.redis_task_store import RedisTaskStore
@@ -49,6 +52,7 @@ class Container:
     event_bus: EventBusPort
     agent_runtime: AgentRuntimePort
     event_consumer: KafkaEventConsumer | None = None
+    event_consumer_factory: Callable[[], EventStreamPort] | None = None
     celery_app: Celery | None = None
 
     async def aclose(self) -> None:
@@ -96,17 +100,27 @@ def build_container(settings: Settings) -> Container:
             "logger": kafka_logger,
         }
     )
-    consumer = AIOConsumer(
-        {
-            "bootstrap.servers": settings.kafka_bootstrap_servers,
-            "client.id": "rp-event-consumer",
-            "group.id": settings.kafka_consumer_group_id,
-            "auto.offset.reset": "earliest",
-            "session.timeout.ms": 10000,
-            "socket.timeout.ms": 5000,
-            "logger": kafka_logger,
-        }
-    )
+
+    def make_event_consumer() -> KafkaEventConsumer:
+        """Create a fresh per-connection SSE consumer (unique group).
+
+        A shared singleton consumer wedges after a cancelled stream and
+        a shared group loses replay for later clients; a unique group
+        per connection replays from earliest, filtered by task_id.
+        """
+        consumer = AIOConsumer(
+            {
+                "bootstrap.servers": settings.kafka_bootstrap_servers,
+                "client.id": "rp-event-consumer",
+                "group.id": f"{settings.kafka_consumer_group_id}-{uuid.uuid4().hex}",
+                "auto.offset.reset": "earliest",
+                "session.timeout.ms": 10000,
+                "socket.timeout.ms": 5000,
+                "logger": kafka_logger,
+            }
+        )
+        return KafkaEventConsumer(consumer, topic=settings.kafka_events_topic)
+
     celery_app = build_celery_app(settings)
     return Container(
         settings=settings,
@@ -119,8 +133,13 @@ def build_container(settings: Settings) -> Container:
             dlq_topic=settings.kafka_events_dlq_topic,
         ),
         agent_runtime=LangChainAgentRuntime(
-            build_stub_model(), model_version=settings.agent_model_version
+            build_model(settings),
+            model_version=(
+                f"ollama:{settings.ollama_model}"
+                if settings.llm_provider == "ollama"
+                else settings.agent_model_version
+            ),
         ),
-        event_consumer=KafkaEventConsumer(consumer, topic=settings.kafka_events_topic),
+        event_consumer_factory=make_event_consumer,
         celery_app=celery_app,
     )

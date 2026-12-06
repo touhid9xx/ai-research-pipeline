@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Loading placeholder block (shimmer via animate-pulse). Used from F2. */
+/** Loading placeholder block (shimmer via animate-pulse). */
 function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div

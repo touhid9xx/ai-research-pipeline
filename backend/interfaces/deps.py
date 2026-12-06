@@ -82,6 +82,18 @@ def get_submit_research_use_case(request: Request) -> SubmitResearchUseCase:
     )
 
 
-def get_stream_events_use_case(request: Request) -> StreamEventsUseCase:
-    """Assemble the SSE stream use case from the container's consumer."""
+async def get_stream_events_use_case(request: Request) -> StreamEventsUseCase:
+    """Assemble the SSE stream use case with a PER-CONNECTION consumer.
+
+    A fresh consumer (unique group, replay from earliest) per SSE
+    connection — a long-lived singleton consumer wedges after a
+    cancelled stream and shared groups lose replay for later clients.
+    Falls back to the container's fixed consumer (tests) when no
+    factory is wired. Async because AIOConsumer construction binds
+    the running event loop (sync deps run in a threadpool → RuntimeError).
+    """
+    container = get_container(request)
+    factory = container.event_consumer_factory
+    if factory is not None:
+        return StreamEventsUseCase(factory())
     return StreamEventsUseCase(get_event_stream(request))

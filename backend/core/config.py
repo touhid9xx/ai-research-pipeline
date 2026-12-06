@@ -45,6 +45,12 @@ class Settings(BaseSettings):
 
     agent_model_version: str = "stub-0.1.0"
 
+    # LLM provider: "stub" (deterministic offline, default) or "ollama"
+    # (local Ollama server, e.g. qwen2:7b via `ollama run qwen2:7b`).
+    llm_provider: Literal["stub", "ollama"] = "stub"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2:7b"
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse the comma-separated CORS_ORIGINS env value."""

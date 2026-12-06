@@ -24,14 +24,22 @@ class StreamEventsUseCase:
         self._event_stream = event_stream
 
     async def stream(self, task_id: str) -> AsyncIterator[AgentEvent]:
-        """Yield validated AgentEvents for ``task_id`` in arrival order."""
-        async for raw_event in self._event_stream.stream_events(task_id=task_id):
-            try:
-                yield AgentEvent.from_dict(raw_event)
-            except (ValidationError, TypeError, ValueError) as exc:
-                logger.warning(
-                    "stream_events_skipped_malformed task_id=%s error_type=%s",
-                    task_id,
-                    type(exc).__name__,
-                )
-                continue
+        """Yield validated AgentEvents for ``task_id`` in arrival order.
+
+        The underlying per-connection consumer is closed in a finally
+        block (stream end, generator close, or client disconnect), so
+        consumers never leak across SSE connections.
+        """
+        try:
+            async for raw_event in self._event_stream.stream_events(task_id=task_id):
+                try:
+                    yield AgentEvent.from_dict(raw_event)
+                except (ValidationError, TypeError, ValueError) as exc:
+                    logger.warning(
+                        "stream_events_skipped_malformed task_id=%s error_type=%s",
+                        task_id,
+                        type(exc).__name__,
+                    )
+                    continue
+        finally:
+            await self._event_stream.aclose()

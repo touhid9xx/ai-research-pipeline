@@ -1,192 +1,230 @@
 # Agentic Research Pipeline
 
-Multi-agent autonomous research platform: submit a topic → parallel
-**Search / Extract / Validate / Synthesize** agents → structured report with
-interactive charts streamed to the UI. Built learn-by-doing, backend ↔
-frontend stages alternating (B1…B6, F1…F6), every backend stage gated by
-`ruff` + `mypy --strict` + `pytest --cov-fail-under=80` + architecture tests.
+A multi-agent research platform: submit a topic in the browser and four
+specialised agents — **Search → Extract → Validate → Synthesize** — run in
+sequence on the backend while their progress streams live into the page
+(status polling + Server-Sent Events over a Kafka event backbone).
 
-## Architecture (Onion + Single Point of Entry)
+It is a full-stack learning project built stage by stage: a strictly
+layered FastAPI backend (onion architecture) and a Next.js frontend, each
+stage gated by lint, type checks, and tests.
 
-Dependencies point **inward only**. Only `composition/` wires concrete
-implementations; only `composition/app_factory.py` constructs `FastAPI()`.
+> **Honest scope:** the pipeline, queuing, event streaming, and UI are
+> complete end-to-end. By default the agents run on a deterministic
+> **stub model with stub tools** (offline, no API keys) so the whole flow
+> works out of the box; set `LLM_PROVIDER=ollama` to run the agent graphs
+> against a local [Ollama](https://ollama.com) model instead. Real
+> web-search/extraction tools and rendering report body text are not
+> wired up yet — the UI shows agent lifecycle events, task status, and
+> the completed task's report section names.
 
-```
-        ┌──────────────────────── composition/ (SPE) ────────────────────────┐
-        │  app_factory.create_app() · container.build_container()            │
-        │  lifespan.app lifecycle · worker.py (B5)                           │
-        └───────────────┬──────────────────────────────────┬─────────────────┘
-                        │                                  │
-       interfaces/ ─────┴───► application/ports.py ◄─── infrastructure/
-       FastAPI routers        (Protocols)                adapters (Redis,
-       schemas, errors,       ▲                           Kafka, Celery,
-       middleware, deps       │                           LangChain)
-                              │
-                           domain/   (pure Python — entities, value
-                                      objects, exceptions; zero I/O)
-
-   core/  config (pydantic-settings) · structured JSON logging · metrics
-          (imported by outer layers; in none of them)
-
-   dependency rule:  domain <- application <- infrastructure
-                                          <- interfaces
-                         composition imports everything, nothing imports it
-                         (except deps.py TYPE_CHECKING annotation of Container)
-```
-
-### Module map
+## How it works
 
 ```
-backend/
-  domain/          entities.py (B2) · value_objects.py (B2) · exceptions.py
-  application/     ports.py · use_cases/ (submit_research B2, run_agent B3, stream_events B4)
-  infrastructure/  repositories/ (redis_cache, redis_task_store — B2)
-                   external/ (langchain_runtime, kafka_producer/consumer — B3; celery_queue — B5)
-  interfaces/      api/v1/ (routes_health · routes_research B4) · schemas/ · errors.py · deps.py · middleware/request_id.py
-  composition/     app_factory.py · container.py · lifespan.py · worker.py (B5)
-  core/            config.py · logging.py · metrics.py
-  tests/           unit/ · integration/
-pyproject.toml     (repo root — see note in the file)
-docker-compose.yml redis · kafka · prometheus · grafana  (api/worker in B6)
+Browser (Next.js :3000)
+  │  POST /api/v1/research {topic}            GET .../{id}        (poll 2s)
+  │  GET  /api/v1/research/{id}/events        (SSE stream)
+  ▼
+FastAPI (:8000) ──► Redis task store (idempotent by topic hash)
+  │ enqueue
+  ▼
+Celery worker ──► for each role (search, extract, validate, synthesize):
+  │                 LangChain create_agent graph step (timeout-bounded)
+  │                 lifecycle events ──► Kafka topic rp.agent.events (+ DLQ)
+  ▼
+Task marked completed (with report schema) or failed ──► UI verdict + retry
 ```
 
-## Stage status
+### Backend architecture (onion + single point of entry)
 
-- ✅ **BACKEND-B1** — skeleton, Docker infra, config/logging, SPE
-  (factory/container/lifespan/deps), `/healthz` + `/readyz`, Prometheus,
-  CI, architecture tests. This README section.
-- ✅ **FRONTEND-F1** — Next.js 15 app in `frontend/` (see Frontend section).
-- ✅ **BACKEND-B2** — domain entities/value objects, entity-based
-  `TaskStorePort`, `submit_research` use case (idempotent by topic hash),
-  Redis cache + task-store adapters wired in `composition/container.py`
-  (queue/event-bus/agent-runtime still in-memory stubs until B3/B5).
-- ✅ **FRONTEND-F2** — static research shell: glass topic card (Zustand
-  draft, 2000-char counter), disabled submit, empty report state,
-  skeleton-preview toggle. No API wiring yet (F3 mocks it, F4 goes live).
-- ✅ **BACKEND-B3** — LangChain 1.0 runtime (`create_agent` per role,
-  summarization/PII/HITL middleware, stub tools, deterministic stub model),
-  Kafka `AIOProducer` event bus (retry+DLQ) + `AIOConsumer` stream,
-  `run_agent` use case emitting started/step_completed/completed/failed.
-- ✅ **FRONTEND-F3** — mocked submit mutation (`lib/api/mock-research.ts`):
-  spinner → Zod-parsed fake task_id/status card, event-log placeholder,
-  toasts. F4 swaps the mock transport for the real B4 API.
-- ✅ **BACKEND-B4** — `POST /api/v1/research` (202, idempotent),
-  `GET /api/v1/research/{task_id}`, SSE `GET .../events` (Kafka-backed,
-  heartbeats), Pydantic schemas; uvicorn entry `backend/main.py`
-  (`uvicorn backend.main:app --port 8000`).
-- ✅ **FRONTEND-F4** — live submit: real `POST /api/v1/research` mutation
-  (mock transport deleted), Zod boundary validation, styled error state +
-  toasts carrying the backend `request_id`, empty-topic validation toast.
-- ✅ **BACKEND-B5** — Celery queue (`celery_queue.py`, `send_task` by name
-  with deterministic task ids) + `composition/worker.py` wrapping
-  `run_agent` across all four roles (fresh container per task, autoretry
-  for broker/stream errors only). Manual live check: long topic →
-  202 → polling `pending→running→completed`; Kafka SSE replay verified.
-- ✅ **FRONTEND-F5** — status polling (2s `refetchInterval` until
-  terminal), live SSE agent-event log (EventSource + Zod frames, dedupe,
-  reconnect), “Agent running…” shimmer, completion/failure verdict
-  banners with retry.
-- ✅ **BACKEND-B6** — full Compose stack (api + worker + redis + kafka +
-  prometheus + grafana) via `backend/Dockerfile`; OpenAPI tags/responses
-  polished; `/health` hidden alias of `/healthz`. Frontend still host-run.
-- ✅ **FRONTEND-F6** — error boundaries (`app/error.tsx` +
-  `global-error.tsx`, probe-verified), micro-interaction + reduced-motion
-  + responsive audit pass, `frontend/README.md`. **All stages complete.**
+Dependencies point inward only, enforced by architecture tests:
 
-## Run (BACKEND-B1, Windows PowerShell 7 assumed — `&&` works)
+```
+composition/      the ONLY place concrete adapters are wired;
+                  app_factory.py is the only place FastAPI() is built
+interfaces/       FastAPI routers, schemas, error envelope, middleware
+application/      ports (Protocols) + use cases (submit / run_agent / stream)
+infrastructure/   adapters: Redis, Kafka, Celery, LangChain runtime
+domain/           pure Python entities/value objects/exceptions, zero I/O
+core/             config, structured JSON logging, Prometheus metrics
+```
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Backend | Python 3.12, FastAPI, Pydantic v2 + pydantic-settings, Uvicorn |
+| Agents | LangChain 1.x (`create_agent` / LangGraph graphs), summarization + PII-redaction + human-in-the-loop middleware; stub model by default, local Ollama optional |
+| Async/eventing | Celery (Redis broker), Apache Kafka via confluent-kafka (producer retry + DLQ, per-connection consumer groups for SSE replay) |
+| Storage | Redis (task store, cache, Celery broker/results) |
+| Frontend | Next.js 15 (App Router), React 19, TypeScript strict, Tailwind CSS v4, shadcn-style/Radix UI components, TanStack Query v5, Zustand, Zod, Framer Motion, next-themes, Sonner, Lucide icons |
+| Observability | Prometheus (`/metrics`), Grafana dashboard (provisioned), structured JSON logs, per-request `request_id` |
+| Infra/CI | Docker Compose (api + worker + redis + kafka + prometheus + grafana), GitHub Actions, pre-commit |
+
+## What has been achieved
+
+**Backend**
+- [x] Layered onion architecture with composition-root wiring + architecture tests
+- [x] Fail-fast env config, structured JSON logging, request-id middleware, uniform error envelope `{error:{code,message,request_id}}`
+- [x] Domain model (tasks, agent events, report schema) + use cases: idempotent submit (by topic hash), per-role agent execution, Kafka-backed event streaming
+- [x] LangChain agent runtime: one `create_agent` graph per role, middleware stack, stub tools; model selected by `LLM_PROVIDER` (`stub` | `ollama`)
+- [x] Kafka event bus with retry + dead-letter topic; SSE endpoint with heartbeats and per-connection consumer groups (each client replays from the group offset)
+- [x] Celery worker running all four roles per task (fresh DI container per task; autoretry only for transient broker/stream errors)
+- [x] REST API: health/readiness/metrics + `POST/GET /api/v1/research`, SSE `GET /api/v1/research/{id}/events`, OpenAPI docs at `/docs`
+- [x] Full Docker Compose stack with healthchecks; Prometheus scraping the API, provisioned Grafana dashboard
+
+**Frontend**
+- [x] Design system: Tailwind v4 CSS-variable tokens, light + dark themes, glass surfaces, reduced-motion support
+- [x] Live flow: topic draft (Zustand, 2000-char limit) → real submit → status polling every 2s → live SSE agent-event log (deduped, reconnectable) → completion/failure verdict with retry
+- [x] Backend health ping card, sample-topic chips, agent preview cards
+- [x] Typed API client with Zod boundary validation; errors normalized to `ApiError` and shown with the backend `request_id`
+- [x] Error boundaries (route + root) with reset/home recovery; responsive layout
+
+**Quality gate (CI on every push/PR)**
+- [x] `ruff check .`, `mypy backend` (strict), `pytest` with ≥80% coverage floor (unit + integration + architecture tests), `docker compose config` validation
+
+**Known limitations**
+- Agent tools/model are stubs by default (`LLM_PROVIDER=stub`); Ollama swaps only the model, tools remain stubs.
+- The UI renders task status and report *section names*; report body text is not stored or displayed.
+- The frontend runs on the host (`npm run dev`); it is not containerised in Compose. The Celery worker uses the `solo` pool (required on Windows) — scale by adding worker replicas.
+
+## Repository structure
+
+```
+backend/            FastAPI application (see architecture above)
+  domain/ application/ infrastructure/ interfaces/ composition/ core/
+  tests/              unit + integration + architecture tests
+  Dockerfile
+frontend/           Next.js app (see frontend/README.md)
+docker-compose.yml  redis · kafka · api · worker · prometheus · grafana
+prometheus/ grafana/  monitoring config + provisioned dashboard
+pyproject.toml      Python project + ruff/mypy/pytest config (repo root)
+.env.example        backend environment template
+```
+
+## Running it
+
+### Prerequisites
+
+- Docker + Docker Compose (for Redis/Kafka, or the full backend stack)
+- Python 3.12 and Node.js 20+ (only for the host/dev option)
+- Optional: [Ollama](https://ollama.com) with a pulled model (e.g. `ollama pull qwen2:7b`) if `LLM_PROVIDER=ollama`
+
+### Option A — Docker backend + host frontend (recommended)
 
 ```powershell
-# one-time: venv + deps  (if activation is blocked first run:
-#   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass)
+# 1. Backend stack (api + worker + redis + kafka + prometheus + grafana)
+Copy-Item .env.example .env
+docker compose up -d --build
+docker compose ps            # api should turn healthy
+
+# 2. Frontend (second terminal)
+cd frontend
+Copy-Item .env.example .env.local
+npm install
+npm run dev                  # http://localhost:3000
+```
+
+On Linux/macOS use `cp .env.example .env` (and likewise for the frontend).
+
+### Option B — everything on the host (Windows PowerShell shown)
+
+```powershell
+# 1. Python env + infra services only
 py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+.\.venv\Scripts\Activate.ps1   # if blocked: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 pip install -e ".[dev]"
 Copy-Item .env.example .env
-
-# infra (Redis, Kafka, Prometheus, Grafana on :3001)
 docker compose up -d redis kafka prometheus grafana
-docker compose ps
 
-# API (separate PowerShell tab) — backend/main.py exposes app = create_app()
+# 2. API (terminal 1)
 .\.venv\Scripts\Activate.ps1
 python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-# equivalent: python -m backend.main
 
-# Worker (separate PowerShell tab; Windows requires the solo pool)
+# 3. Celery worker (terminal 2; --pool=solo is required on Windows)
 .\.venv\Scripts\Activate.ps1
 celery -A backend.composition.worker:celery_app worker --loglevel=info --pool=solo -Q rp.research
 
-# --- Full stack in Docker (BACKEND-B6; replaces the API/worker tabs) ---
-docker compose up -d --build
-docker compose ps   # api should turn healthy; worker logs show ready
-$payload = @{ topic = "docker compose end-to-end verification topic" }
-$created = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/research -Method Post -Body ($payload | ConvertTo-Json) -ContentType "application/json"
+# 4. Frontend (terminal 3)
+cd frontend
+Copy-Item .env.example .env.local
+npm install
+npm run dev
+```
+
+### Try it
+
+Open http://localhost:3000, enter a topic (or click a sample prompt), and
+press **Start research** — watch the status card move
+`pending → running → completed` while agent events stream into the log.
+
+Or via the API:
+
+```powershell
+$created = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/research -Method Post `
+  -Body '{"topic":"solid-state battery recycling trade-offs"}' -ContentType "application/json"
 Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/research/$($created.task_id)"
 curl.exe --max-time 20 "http://127.0.0.1:8000/api/v1/research/$($created.task_id)/events"
-
-# checks (another tab)
 Invoke-RestMethod http://127.0.0.1:8000/healthz
-Invoke-RestMethod http://127.0.0.1:8000/readyz
-curl.exe http://127.0.0.1:8000/metrics
-# Prometheus http://localhost:9090 · Grafana http://localhost:3001 (admin/admin)
+```
 
-# quality gate = CI
+### Ports
+
+| Service | Port | Notes |
+|---|---|---|
+| Frontend | 3000 | Next.js dev server |
+| API | 8000 | FastAPI; docs at `/docs` |
+| Redis | 6379 | task store + Celery broker |
+| Kafka | 9092 | host listener (Compose-internal: `kafka:29092`) |
+| Prometheus | 9090 | scrapes the API's `/metrics` |
+| Grafana | 3001 | `admin` / `admin` (or `$GRAFANA_ADMIN_PASSWORD`) |
+
+## API
+
+| Endpoint | Description |
+|---|---|
+| `GET /healthz` (`/health` alias) | Liveness |
+| `GET /readyz` | Readiness with per-dependency checks |
+| `GET /metrics` | Prometheus metrics |
+| `POST /api/v1/research` | Submit a topic → `202 {task_id}` (idempotent per topic) |
+| `GET /api/v1/research/{task_id}` | Task status projection (`pending/running/completed/failed`) |
+| `GET /api/v1/research/{task_id}/events` | SSE stream of agent lifecycle events (heartbeats every 15s) |
+
+Errors everywhere use `{error:{code,message,request_id}}`.
+
+## Configuration
+
+Copy `.env.example` to `.env` (backend) — all settings are env-driven and
+validated at startup. Key variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `REDIS_URL` | `redis://localhost:6379/0` | task store/cache |
+| `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` | `redis://localhost:6379/1` | worker queue |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | event bus/stream |
+| `CORS_ORIGINS` | `http://localhost:3000` | allowed frontend origin(s) |
+| `LLM_PROVIDER` | `stub` | `stub` (deterministic offline) or `ollama` (local server) |
+| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | `http://localhost:11434` / `qwen2:7b` | used when `LLM_PROVIDER=ollama` |
+| `LOG_LEVEL`, `METRICS_ENABLED` | `INFO`, `true` | logging/metrics toggles |
+
+Frontend: `frontend/.env.local` sets `NEXT_PUBLIC_API_BASE_URL`
+(default `http://localhost:8000`). Never commit `.env` files.
+
+## Quality checks
+
+```powershell
+# Backend (this is what CI runs)
 ruff check .
 mypy backend
 pytest --cov=backend --cov-report=term-missing --cov-fail-under=80
 docker compose config --quiet
-```
 
-Endpoints: `GET /healthz`, `GET /readyz`, `GET /metrics`, `GET /docs`,
-`POST /api/v1/research` (202 `{task_id}`), `GET /api/v1/research/{task_id}`,
-`GET /api/v1/research/{task_id}/events` (SSE).
-
-## Frontend (FRONTEND-F1…F6 — complete)
-
-Next.js 15 (App Router, TS strict) in `frontend/`: Tailwind v4 CSS-first
-design tokens (CSS vars only — indigo/violet primary, emerald/amber/rose
-semantics, rich light/dark), shadcn/ui-style components (`components.json`,
-`src/components/ui/`), `next-themes`, TanStack Query v5 provider, sonner
-toasts, Framer Motion entrance/hover animation, Zustand UI store
-(`src/lib/stores/ui-store.ts`, topic draft), typed API client
-(`src/lib/api/client.ts` — `NEXT_PUBLIC_API_BASE_URL`, Zod boundary schemas,
-normalized `ApiError` with backend `request_id`) and a query-key factory
-(`src/lib/query-keys.ts`).
-
-```powershell
-# one-time
+# Frontend
 cd frontend
-Copy-Item .env.example .env.local
-npm install
-
-# dev (separate tab; backend API tab from the backend section above)
-npm run dev            # http://localhost:3000
 npm run typecheck
 npm run build
 ```
 
-Full flow (F1–F6): vibrant hero + theme toggle + live API health ping;
-glass topic card (Zustand draft, 2000-char counter) → real
-`POST /api/v1/research` → status polling every 2s until terminal →
-live SSE agent-event log → completion/failure verdict with retry.
-Error boundaries (`app/error.tsx`, `app/global-error.tsx`) catch render
-errors with reset/home recovery; reduced-motion is honored throughout.
-See `frontend/README.md` for the frontend architecture and file map.
+## License
 
-Environment: see `.env.example`. Company config only via env vars, validated
-at startup (fail-fast). Never commit `.env`.
-
-## Notes / deliberate spec deviations (B1)
-
-1. `pyproject.toml` at repo root (not inside `backend/`) so
-   `mypy backend` / `pytest --cov=backend` work verbatim from the root.
-2. `domain/exceptions.py` + `application/ports.py` created minimally in B1
-   (the SPE container/DI need them to type-check); B2 expands both.
-3. In-memory adapters (`MemoryCache`, …) behind the ports for B1; Redis in
-   B2, Kafka/LangChain in B3, Celery in B5 — swapped inside
-   `composition/container.py` only. `celery`/`confluent-kafka`/`langchain`
-   deps are added to `pyproject.toml` in the stage that imports them.
-4. Grafana host port **3001** so Next.js can own 3000 from F1.
-5. B1 skeleton adapters are constructed with keyword wiring only in
-   `build_container` — no module outside `composition/` constructs clients.
+MIT

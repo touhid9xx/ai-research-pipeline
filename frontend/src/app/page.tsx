@@ -1,11 +1,7 @@
 import { Hero } from "@/components/hero";
 import { SiteHeader } from "@/components/site-header";
 
-/**
- * Home page: vibrant hero over animated gradient blobs, glass header,
- * F2 static research shell (topic card + empty/skeleton report states),
- * live backend-status card. Backend wiring for research lands in F4.
- */
+/** Home page: glass header + hero (research panel, API status, agent cards). */
 export default function HomePage() {
   return (
     <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
@@ -23,8 +19,8 @@ export default function HomePage() {
         </main>
         <footer className="border-t">
           <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-8 text-xs text-muted-foreground sm:flex-row sm:px-6">
-            <p>Agentic Research Pipeline — built learn-by-doing, stage by stage.</p>
-            <p>FastAPI · Redis · Kafka · Celery · LangGraph · Next.js 15</p>
+            <p>Agentic Research Pipeline — multi-agent research, streamed live.</p>
+            <p>FastAPI · Redis · Kafka · Celery · LangChain · Next.js 15</p>
           </div>
         </footer>
       </div>

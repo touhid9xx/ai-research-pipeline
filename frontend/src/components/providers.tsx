@@ -21,8 +21,7 @@ function ThemedToaster() {
 }
 
 /**
- * App-wide client providers (F1):
- * ThemeProvider (next-themes, class strategy) >
+ * App-wide client providers: ThemeProvider (next-themes, class strategy) >
  * QueryClientProvider (TanStack Query v5) + Sonner Toaster.
  */
 export function Providers({ children }: { children: ReactNode }) {
@@ -41,7 +40,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <QueryClientProvider client={queryClient}>
-        {/* F6 audit: honor prefers-reduced-motion across all Framer Motion. */}
+        {/* Honor prefers-reduced-motion across all Framer Motion. */}
         <MotionConfig reducedMotion="user">
           {children}
           <ThemedToaster />

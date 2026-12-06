@@ -1,8 +1,10 @@
 """Unit tests: LangChain runtime with a stub model (no network, no API key)."""
 
 import pytest
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from prometheus_client import REGISTRY
 
+from backend.core.config import Settings
 from backend.domain.exceptions import AgentExecutionError
 from backend.domain.value_objects import AgentRole
 from backend.infrastructure.external import langchain_runtime as runtime_module
@@ -12,6 +14,7 @@ from backend.infrastructure.external.langchain_runtime import (
     LangChainAgentRuntime,
     build_agent,
     build_middleware,
+    build_model,
     build_stub_model,
     extract_evidence,
     search_topic,
@@ -21,6 +24,24 @@ from backend.infrastructure.external.langchain_runtime import (
 
 def _runtime() -> LangChainAgentRuntime:
     return LangChainAgentRuntime(build_stub_model(), model_version="stub-test-1.0")
+
+
+def test_build_model_defaults_to_stub() -> None:
+    settings = Settings(_env_file=None, environment="test")
+    assert isinstance(build_model(settings), FakeListChatModel)
+
+
+def test_build_model_ollama_when_configured() -> None:
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        llm_provider="ollama",
+        ollama_base_url="http://localhost:11434",
+        ollama_model="qwen2:7b",
+    )
+    model = build_model(settings)
+    assert type(model).__name__ == "ChatOllama"
+    assert model.model == "qwen2:7b"  # type: ignore[attr-defined]
 
 
 async def test_agent_runtime_with_stub_model_returns_structured_output() -> None:

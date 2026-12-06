@@ -3,7 +3,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ---------------------------------------------------------------------------
-   Design tokens (Frontend-F1)
+   Design tokens
    Colors live ONLY here as CSS variables; components consume semantic
    Tailwind tokens (bg-primary, text-success, ...) — never raw hex/oklch.
    Palette: indigo/violet primary, emerald success, amber processing,
@@ -40,7 +40,6 @@
   --success-foreground: oklch(0.99 0.004 282);
   --warning: oklch(0.72 0.17 82);
   --warning-foreground: oklch(0.3 0.06 82);
-  --error: oklch(0.58 0.225 16);
 
   --border: oklch(0.91 0.012 275);
   --input: oklch(0.91 0.012 275);
@@ -49,17 +48,6 @@
   --chart-1: oklch(0.58 0.24 272);
   --chart-2: oklch(0.62 0.2 240);
   --chart-3: oklch(0.65 0.17 162);
-  --chart-4: oklch(0.74 0.18 84);
-  --chart-5: oklch(0.62 0.23 16);
-
-  --sidebar: oklch(0.985 0.004 282);
-  --sidebar-foreground: oklch(0.21 0.032 272);
-  --sidebar-primary: oklch(0.54 0.245 275);
-  --sidebar-primary-foreground: oklch(0.99 0.004 282);
-  --sidebar-accent: oklch(0.96 0.018 275);
-  --sidebar-accent-foreground: oklch(0.3 0.05 272);
-  --sidebar-border: oklch(0.91 0.012 275);
-  --sidebar-ring: oklch(0.6 0.23 275);
 }
 
 .dark {
@@ -91,7 +79,6 @@
   --success-foreground: oklch(0.17 0.05 175);
   --warning: oklch(0.82 0.16 84);
   --warning-foreground: oklch(0.24 0.05 84);
-  --error: oklch(0.68 0.2 16);
 
   --border: oklch(0.32 0.04 275);
   --input: oklch(0.32 0.04 275);
@@ -100,17 +87,6 @@
   --chart-1: oklch(0.72 0.21 275);
   --chart-2: oklch(0.72 0.18 238);
   --chart-3: oklch(0.74 0.17 162);
-  --chart-4: oklch(0.82 0.16 86);
-  --chart-5: oklch(0.7 0.2 16);
-
-  --sidebar: oklch(0.19 0.035 278);
-  --sidebar-foreground: oklch(0.96 0.008 282);
-  --sidebar-primary: oklch(0.69 0.21 275);
-  --sidebar-primary-foreground: oklch(0.17 0.05 275);
-  --sidebar-accent: oklch(0.27 0.045 275);
-  --sidebar-accent-foreground: oklch(0.96 0.008 282);
-  --sidebar-border: oklch(0.32 0.04 275);
-  --sidebar-ring: oklch(0.72 0.2 275);
 }
 
 /* Map CSS variables onto Tailwind v4 theme tokens (shadcn convention). */
@@ -142,7 +118,6 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --color-error: var(--error);
 
   --color-border: var(--border);
   --color-input: var(--input);
@@ -151,17 +126,6 @@
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 
   --animate-gradient-pan: gradient-pan 7s ease-in-out infinite alternate;
   --animate-float-slow: float-slow 9s ease-in-out infinite alternate;
@@ -204,7 +168,7 @@
 }
 
 @layer components {
-  /* Glassmorphism surface (design rule 3) — color comes from tokens only. */
+  /* Glassmorphism surface — color comes from tokens only. */
   .glass {
     background-color: color-mix(in srgb, var(--card) 68%, transparent);
     -webkit-backdrop-filter: blur(20px) saturate(1.5);
@@ -213,7 +177,7 @@
     box-shadow: 0 18px 45px -18px color-mix(in srgb, var(--foreground) 28%, transparent);
   }
 
-  /* Bold gradient-clipped display text (design rule 6), animated shift. */
+  /* Bold gradient-clipped display text, animated shift. */
   .text-gradient {
     background-image: linear-gradient(
       100deg,
@@ -229,7 +193,7 @@
     animation: gradient-pan 7s ease-in-out infinite alternate;
   }
 
-  /* F6 reduced-motion audit: stop gradient pan animations on request. */
+  /* Stop gradient pan animations when reduced motion is requested. */
   @media (prefers-reduced-motion: reduce) {
     .text-gradient,
     .bg-hero-gradient {
@@ -237,7 +201,7 @@
     }
   }
 
-  /* Multi-stop hero/card gradient fill (design rule 2). */
+  /* Multi-stop hero/card gradient fill. */
   .bg-hero-gradient {
     background-image: linear-gradient(
       120deg,

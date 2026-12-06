@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * Zod boundary schemas (Frontend rule 34): every backend payload is parsed
- * here before it reaches components. Mirrors the backend Pydantic models.
+ * Zod boundary schemas: every backend payload is parsed here before it
+ * reaches components. Field names mirror the backend's Pydantic models.
  */
 
 export const healthResponseSchema = z.object({
@@ -10,17 +10,7 @@ export const healthResponseSchema = z.object({
 });
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
-export const readyResponseSchema = z.object({
-  status: z.string(),
-  checks: z.record(z.string(), z.boolean()),
-});
-export type ReadyResponse = z.infer<typeof readyResponseSchema>;
-
-/**
- * Research task payloads (F3). Field names mirror the backend ResearchTask
- * serialization (snake_case); F4 parses the real POST/GET responses with
- * these same schemas — only the transport changes.
- */
+/** Task status payload (GET /api/v1/research/{id}); names mirror the backend. */
 export const researchStatusSchema = z.object({
   id: z.string().uuid(),
   topic_hash: z.string().length(64),
@@ -65,4 +55,3 @@ export const apiErrorEnvelopeSchema = z.object({
     request_id: z.string(),
   }),
 });
-export type ApiErrorEnvelope = z.infer<typeof apiErrorEnvelopeSchema>;

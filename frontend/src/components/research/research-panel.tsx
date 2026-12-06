@@ -2,46 +2,47 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { Eye, EyeOff, FlaskConical, Loader2, RotateCcw, Sparkles } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { FlaskConical, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { AgentEventLog, TaskRunBanner } from "@/components/research/agent-event-log";
-import { EmptyReportState, ReportSkeleton } from "@/components/research/report-states";
+import { EmptyReportState } from "@/components/research/report-states";
 import { TaskStatusCard } from "@/components/research/task-status-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { api, ApiError } from "@/lib/api/client";
+import { api, ApiError, formatApiError } from "@/lib/api/client";
 import type { ResearchStatusResponse } from "@/lib/api/schemas";
 import { useAgentEvents } from "@/lib/api/use-agent-events";
 import { researchKeys } from "@/lib/query-keys";
 import { useUiStore } from "@/lib/stores/ui-store";
 import { cn } from "@/lib/utils";
 
-/** Mirrors the backend domain limit (B2 TopicHash, rule 17). */
+/** Mirrors the backend domain limit for topic length. */
 export const MAX_TOPIC_LENGTH = 2000;
 
 const STATUS_POLL_INTERVAL_MS = 2000;
 
+/** Shared enter/exit animation for the report-area panes below. */
+const paneMotion = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -8 },
+  transition: { duration: 0.25 },
+} as const;
+
 /**
- * Research panel (F5 live wiring).
- *
- * Flow: submit (POST 202) → status query polls GET every 2s until the
- * task reaches a terminal state (completed/failed) → SSE EventSource
- * streams agent lifecycle events into the log while running. The status
- * card always reflects the polled projection; the run banner shows the
- * shimmering “Agent running…” state, the completion verdict, or the
- * failure verdict with retry. Polling/submit failures render styled
- * alerts with the backend request_id and explicit retry actions.
+ * Research panel: submit (POST 202) → status query polls GET every 2s
+ * until the task reaches a terminal state (completed/failed) → SSE
+ * EventSource streams agent lifecycle events into the log while running.
+ * Failures render styled alerts with the backend request_id and a retry.
  */
 export function ResearchPanel() {
   const topicDraft = useUiStore((s) => s.topicDraft);
   const setTopicDraft = useUiStore((s) => s.setTopicDraft);
-  const [showSkeletonPreview, setShowSkeletonPreview] = useState(false);
-
   const submitMutation = useMutation({
     mutationFn: async (topic: string): Promise<ResearchStatusResponse> => {
       const { task_id } = await api.submitResearch(topic);
@@ -71,11 +72,28 @@ export function ResearchPanel() {
   const task = statusQuery.data ?? submitMutation.data;
   const isTerminal = task?.status === "completed" || task?.status === "failed";
 
-  const { events, connectionState, reconnect } = useAgentEvents(taskId, taskId !== null && !isTerminal);
+  // Keep SSE enabled until the terminal *event* arrives — not merely
+  // until polling sees a terminal status. Workers finish in ~0.2s, so
+  // gating on isTerminal connected the stream too late (or never) and
+  // the log stayed "Waiting…" under a completed verdict. The backend
+  // replays unconsumed events from the group offset once connected.
+  const [streamDone, setStreamDone] = useState(false);
+  const { events, connectionState, reconnect } = useAgentEvents(
+    taskId,
+    taskId !== null && !streamDone,
+  );
+  useEffect(() => {
+    setStreamDone(false);
+  }, [taskId]);
+  useEffect(() => {
+    if (events.some((e) => e.event_type === "completed" || e.event_type === "failed")) {
+      setStreamDone(true);
+    }
+  }, [events]);
 
   const isTooLong = topicDraft.length > MAX_TOPIC_LENGTH;
   const hasDraft = topicDraft.trim().length > 0;
-  // Empty topics stay clickable so the validation toast can fire (F4);
+  // Empty topics stay clickable so the validation toast can fire;
   // over-limit and in-flight states disable the button.
   const canSubmit = !isTooLong && !submitMutation.isPending;
   const hasSubmitted = submitMutation.isPending || task !== undefined;
@@ -88,16 +106,7 @@ export function ResearchPanel() {
         });
       },
       onError: (error) => {
-        toast.error("Submit failed", {
-          description:
-            error instanceof ApiError
-              ? error.requestId
-                ? `${error.message} (request_id: ${error.requestId})`
-                : error.message
-              : error instanceof Error
-                ? error.message
-                : undefined,
-        });
+        toast.error("Submit failed", { description: formatApiError(error) });
       },
     });
   }
@@ -125,20 +134,13 @@ export function ResearchPanel() {
     }
   }
 
-  const reportBadge = showSkeletonPreview ? (
-    <>
-      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-      Loading preview
-    </>
-  ) : submitMutation.isPending ? (
-    "Submitting…"
-  ) : statusQuery.isError ? (
-    "Polling error"
-  ) : task ? (
-    task.status
-  ) : (
-    "Empty state"
-  );
+  const reportBadge = submitMutation.isPending
+    ? "Submitting…"
+    : statusQuery.isError
+      ? "Polling error"
+      : task
+        ? task.status
+        : "Empty state";
 
   return (
     <section id="research" aria-labelledby="research-heading" className="scroll-mt-24">
@@ -149,7 +151,7 @@ export function ResearchPanel() {
               <FlaskConical className="size-5 text-primary" aria-hidden="true" />
               New research task
             </CardTitle>
-            <Badge variant="outline">Live polling + SSE · F5</Badge>
+            <Badge variant="outline">Live status + events</Badge>
           </div>
           <CardDescription>
             Describe what you want to know — names, timeframe and trade-offs
@@ -197,57 +199,17 @@ export function ResearchPanel() {
             </div>
 
             {submitMutation.isError && (
-              <div
-                role="alert"
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-destructive"
-              >
-                <p>
-                  Submit failed
-                  {submitMutation.error instanceof ApiError
-                    ? `: ${submitMutation.error.message}`
-                    : submitMutation.error instanceof Error
-                      ? `: ${submitMutation.error.message}`
-                      : "."}
-                  {submitMutation.error instanceof ApiError && submitMutation.error.requestId ? (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      (request_id: {submitMutation.error.requestId})
-                    </span>
-                  ) : null}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={submitMutation.isPending}
-                  onClick={handleRetryResearch}
-                >
-                  <RotateCcw aria-hidden="true" />
-                  Retry submit
-                </Button>
-              </div>
+              <ErrorAlert
+                title="Submit failed"
+                error={submitMutation.error}
+                onRetry={handleRetryResearch}
+                retryLabel="Retry submit"
+                retryDisabled={submitMutation.isPending}
+              />
             )}
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-pressed={showSkeletonPreview}
-                onClick={() => setShowSkeletonPreview((v) => !v)}
-              >
-                {showSkeletonPreview ? (
-                  <EyeOff aria-hidden="true" />
-                ) : (
-                  <Eye aria-hidden="true" />
-                )}
-                {showSkeletonPreview ? "Hide skeleton preview" : "Preview skeleton"}
-              </Button>
-
+            <div className="mt-4 flex items-center justify-end">
               <div className="flex items-center gap-3">
-                <span className="hidden text-xs text-muted-foreground sm:inline">
-                  Live API · B4/B5
-                </span>
                 <Button
                   type="submit"
                   size="lg"
@@ -284,54 +246,16 @@ export function ResearchPanel() {
             </div>
 
             <AnimatePresence mode="wait" initial={false}>
-              {showSkeletonPreview ? (
-                <motion.div
-                  key="skeleton"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
-                >
-                  <ReportSkeleton />
-                </motion.div>
-              ) : hasSubmitted ? (
-                <motion.div
-                  key="submitted"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
-                  className="space-y-4"
-                >
+              {hasSubmitted ? (
+                <motion.div key="submitted" {...paneMotion} className="space-y-4">
                   {statusQuery.isError && (
-                    <div
-                      role="alert"
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
-                    >
-                      <p>
-                        Status check failed
-                        {statusQuery.error instanceof ApiError
-                          ? `: ${statusQuery.error.message}`
-                          : statusQuery.error instanceof Error
-                            ? `: ${statusQuery.error.message}`
-                            : "."}
-                        {statusQuery.error instanceof ApiError && statusQuery.error.requestId ? (
-                          <span className="text-muted-foreground">
-                            {" "}
-                            (request_id: {statusQuery.error.requestId})
-                          </span>
-                        ) : null}
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void statusQuery.refetch()}
-                      >
-                        <RotateCcw aria-hidden="true" />
-                        Retry status check
-                      </Button>
-                    </div>
+                    <ErrorAlert
+                      title="Status check failed"
+                      error={statusQuery.error}
+                      onRetry={() => void statusQuery.refetch()}
+                      retryLabel="Retry status check"
+                      boxed
+                    />
                   )}
 
                   <TaskStatusCard task={task} isSubmitting={submitMutation.isPending} />
@@ -342,17 +266,12 @@ export function ResearchPanel() {
                     events={events}
                     connectionState={connectionState}
                     hasTask={task !== undefined}
+                    isTerminal={isTerminal}
                     onReconnect={reconnect}
                   />
                 </motion.div>
               ) : (
-                <motion.div
-                  key="empty"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
-                >
+                <motion.div key="empty" {...paneMotion}>
                   <EmptyReportState />
                 </motion.div>
               )}
@@ -361,5 +280,55 @@ export function ResearchPanel() {
         </CardContent>
       </Card>
     </section>
+  );
+}
+
+/** Inline/boxed error row: message + request_id plus an optional retry action. */
+function ErrorAlert({
+  title,
+  error,
+  onRetry,
+  retryLabel,
+  retryDisabled = false,
+  boxed = false,
+}: {
+  title: string;
+  error: unknown;
+  onRetry: () => void;
+  retryLabel: string;
+  retryDisabled?: boolean;
+  boxed?: boolean;
+}) {
+  const message =
+    error instanceof ApiError || error instanceof Error ? error.message : null;
+  const requestId = error instanceof ApiError ? error.requestId : null;
+
+  return (
+    <div
+      role="alert"
+      className={
+        boxed
+          ? "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
+          : "mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-destructive"
+      }
+    >
+      <p>
+        {title}
+        {message ? `: ${message}` : "."}
+        {requestId ? (
+          <span className="text-muted-foreground"> (request_id: {requestId})</span>
+        ) : null}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={retryDisabled}
+        onClick={onRetry}
+      >
+        <RotateCcw aria-hidden="true" />
+        {retryLabel}
+      </Button>
+    </div>
   );
 }

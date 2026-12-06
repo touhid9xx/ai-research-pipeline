@@ -106,7 +106,11 @@ async def test_build_container_wires_all_ports() -> None:
     assert isinstance(container.task_store, RedisTaskStore)
     assert isinstance(container.event_bus, KafkaEventBus)
     assert isinstance(container.agent_runtime, LangChainAgentRuntime)
-    assert isinstance(container.event_consumer, KafkaEventConsumer)
+    # Per-connection SSE consumers come from the factory (unique group each).
+    assert container.event_consumer_factory is not None
+    per_connection_consumer = container.event_consumer_factory()
+    assert isinstance(per_connection_consumer, KafkaEventConsumer)
+    await per_connection_consumer.aclose()
     assert isinstance(container.task_queue, CeleryTaskQueue)
     assert isinstance(container.celery_app, Celery)
     await container.aclose()  # must not raise

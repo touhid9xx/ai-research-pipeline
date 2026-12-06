@@ -1,32 +1,16 @@
 "use client";
 
 import { motion } from "framer-motion";
-import {
-  CircleAlert,
-  FileSearch,
-  Loader2,
-  ListOrdered,
-  RotateCcw,
-  ScanText,
-  ShieldCheck,
-  Sparkles,
-  type LucideIcon,
-} from "lucide-react";
+import { CircleAlert, Loader2, ListOrdered, RotateCcw, ShieldCheck } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AGENT_META } from "@/lib/agent-meta";
 import type { AgentEventPayload, ResearchStatusResponse } from "@/lib/api/schemas";
 import type { AgentEventConnectionState } from "@/lib/api/use-agent-events";
 import { cn } from "@/lib/utils";
-
-const ROLE_ICONS: Record<AgentEventPayload["agent_role"], LucideIcon> = {
-  search: FileSearch,
-  extract: ScanText,
-  validate: ShieldCheck,
-  synthesize: Sparkles,
-};
 
 const EVENT_TYPE_CLASS: Record<AgentEventPayload["event_type"], string> = {
   started: "bg-chart-2",
@@ -38,9 +22,9 @@ const EVENT_TYPE_CLASS: Record<AgentEventPayload["event_type"], string> = {
 };
 
 /**
- * Run-state banner (F5): shimmering “Agent running…” while non-terminal,
- * a success verdict with report-section chips on completion, and a
- * failure verdict with retry on failure.
+ * Run-state banner: shimmering “Agent running…” while non-terminal, a
+ * success verdict with report-section chips on completion, and a failure
+ * verdict with retry on failure.
  */
 export function TaskRunBanner({
   task,
@@ -119,19 +103,21 @@ const CONNECTION_BADGE: Record<
 };
 
 /**
- * Live agent-event log (F5): streamed AgentEvents newest-last with
- * connection state, manual reconnect, and auto-scroll. The surrounding
- * region is aria-live so screen readers announce streamed steps.
+ * Live agent-event log: streamed AgentEvents newest-last with connection
+ * state, manual reconnect, and auto-scroll. The surrounding region is
+ * aria-live so screen readers announce streamed steps.
  */
 export function AgentEventLog({
   events,
   connectionState,
   hasTask,
+  isTerminal = false,
   onReconnect,
 }: {
   events: AgentEventPayload[];
   connectionState: AgentEventConnectionState;
   hasTask: boolean;
+  isTerminal?: boolean;
   onReconnect: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -180,9 +166,11 @@ export function AgentEventLog({
             )}
             aria-hidden="true"
           />
-          {hasTask
-            ? "Waiting for the first agent event…"
-            : "Events will appear here once a task is running."}
+          {hasTask && isTerminal
+            ? "This task finished before live events were captured — the status above is final."
+            : hasTask
+              ? "Waiting for the first agent event…"
+              : "Events will appear here once a task is running."}
         </p>
       ) : (
         <div
@@ -193,7 +181,7 @@ export function AgentEventLog({
           aria-label="Agent events"
         >
           {events.map((event) => {
-            const Icon = ROLE_ICONS[event.agent_role];
+            const Icon = AGENT_META[event.agent_role].icon;
             return (
               <motion.div
                 key={event.id}

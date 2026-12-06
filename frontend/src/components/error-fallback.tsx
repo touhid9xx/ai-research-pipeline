@@ -5,10 +5,10 @@ import { CircleAlert, Home, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 /**
- * Shared error-boundary fallback (F6): used by app/error.tsx (route
- * segment) and app/global-error.tsx (root layout). Deliberately renders
- * error.message/digest for diagnosability without any stack trace, and
- * offers reset (re-render the segment) or a hard navigation home.
+ * Shared error-boundary fallback: used by app/error.tsx (route segment)
+ * and app/global-error.tsx (root layout). Renders error.message/digest
+ * for diagnosability without any stack trace, and offers reset
+ * (re-render the segment) or a hard navigation home.
  */
 export function ErrorFallback({
   error,

@@ -34,6 +34,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.tools import BaseTool, tool
 
+from backend.core.config import Settings
 from backend.core.logging import get_logger
 from backend.core.metrics import record_agent_step
 from backend.domain.exceptions import AgentExecutionError
@@ -98,6 +99,23 @@ class _StubChatModel(FakeListChatModel):
 def build_stub_model() -> BaseChatModel:
     """Deterministic offline model returning one fixed JSON summary."""
     return _StubChatModel(responses=[json.dumps({"summary": STUB_SUMMARY})])
+
+
+def build_model(settings: Settings) -> BaseChatModel:
+    """Select the chat model from settings (temperature=0, rule 30).
+
+    ``stub`` (default) is the deterministic offline model; ``ollama``
+    uses a local Ollama server (ChatOllama, lazily connected).
+    """
+    if settings.llm_provider == "ollama":
+        from langchain_ollama import ChatOllama
+
+        return ChatOllama(
+            base_url=settings.ollama_base_url,
+            model=settings.ollama_model,
+            temperature=0,
+        )
+    return build_stub_model()
 
 
 def build_middleware(model: BaseChatModel, tools: Sequence[BaseTool]) -> list[Any]:
